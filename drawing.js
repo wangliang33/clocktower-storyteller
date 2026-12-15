@@ -1,21 +1,39 @@
 (function(root){
   'use strict';
   const E=root.ClockEngine,A=root.ClockAllocation,$=s=>document.querySelector(s),B=()=>root.ClockBridge;
-  let currentSeat='',picked=null,settingsDraft=null,bagDraft=[],catalogQuery='',catalogPage=0,privateReturn=false,scriptIndex=null;
+  let currentSeat='',picked=null,settingsDraft=null,bagDraft=[],bagDetail='',catalogQuery='',catalogPage=0,privateReturn=false,scriptIndex=null;
   const esc=x=>B().esc(x),btn=(a,t,attr='',cls='')=>`<button type="button" data-action="${a}" class="${cls}" ${attr}>${t}</button>`;
   const title=x=>`${esc(x.name)} · ${esc(x.id)}`;
   function show(title,body,footer='',wide=true){B().closeModal();$('#overlay-root').innerHTML=B().modal(title,body,footer,wide);$('#overlay-root button, #overlay-root input')?.focus();}
   function fail(text){const el=$('#modal-error');if(el)el.textContent=text;else B().toast(text);}
   function rolesFor(s,d){return E.getRoles(s).filter(r=>(d.scope==='all'||E.inScript(s,r))&&['townsfolk','outsider','minion','demon','traveler'].includes(r.team));}
+  function bagPicker(s,roles){
+    const teams={townsfolk:'镇民',outsider:'外来者',minion:'爪牙',demon:'恶魔',traveler:'旅行者'};
+    return `<div id="bag-balance" class="gap"></div><div id="bag-role-info" class="bag-role-info gap"><p class="tiny muted">点击角色图标或名称查看技能，再勾选“选入”决定角色袋。</p></div><div class="bag-groups gap">${Object.entries(teams).map(([team,name])=>{const group=roles.filter(r=>r.team===team);return group.length?`<section class="bag-group"><h4>${name} <span data-bag-count="${team}"></span></h4><div class="bag-pool">${group.map(r=>`<article class="bag-role"><button type="button" class="bag-role-detail" data-action="draw-role-detail" data-id="${esc(r.id)}" aria-label="查看${esc(r.name)}技能">${B().token(r)}<span><strong>${esc(r.name)}</strong><small>${root.ClockAdvisor.profile(r,s.advisor?.roleScores?.[r.id]).score} 分 · 查看技能</small></span></button><label class="bag-toggle"><input type="checkbox" data-bag="${esc(r.id)}" ${bagDraft.includes(r.id)?'checked':''} aria-label="选入${esc(r.name)}">选入</label></article>`).join('')}</div></section>`:'';}).join('')}</div>`;
+  }
+  function renderBagDetail(id){
+    const node=$('#bag-role-info'),s=B().state(),r=E.role(s,id);if(!node||!r)return;
+    bagDetail=id;const score=root.ClockAdvisor.profile(r,s.advisor?.roleScores?.[r.id]);
+    node.innerHTML=`<div class="bag-info-heading">${B().token(r)}<div><h4>${esc(r.name)} <small>${score.score} 分</small></h4><p class="tiny muted">${esc(score.reason)} · ${esc(score.confidence)}可信度</p></div>${btn('draw-role-toggle',bagDraft.includes(id)?'移出角色袋':'选入角色袋',`data-id="${esc(id)}"`,bagDraft.includes(id)?'small':'small primary')}</div><p class="bag-ability">${esc(r.ability||'此角色暂无技能说明，请按剧本裁定。')}</p>${r.firstNightReminder?`<p class="tiny muted">首夜：${esc(r.firstNightReminder)}</p>`:''}${r.otherNightReminder?`<p class="tiny muted">其他夜晚：${esc(r.otherNightReminder)}</p>`:''}`;
+    document.querySelectorAll('.bag-role-detail').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===id)));
+  }
+  function updateBagPreview(){
+    if(!settingsDraft||!$('#bag-balance'))return;const s=B().state(),r=root.ClockAdvisor.previewBag(s,bagDraft);
+    $('#bag-balance').innerHTML=root.ClockAdvisorUI.balance(r,{preview:true});
+    const summary=$('.bag-groups')?.closest('details')?.querySelector('summary');if(summary)summary.textContent=`手动角色袋 · ${bagDraft.length} / ${s.players.length}（可选）`;
+    document.querySelectorAll('[data-bag-count]').forEach(el=>{const count=bagDraft.filter(id=>E.role(s,id)?.team===el.dataset.bagCount).length;el.textContent=`已选 ${count}`;});
+    if(bagDetail&&rolesFor(s,settingsDraft).some(r=>r.id===bagDetail))renderBagDetail(bagDetail);
+  }
   function settings(){
     const s=B().state();settingsDraft=E.copy(A.config(s));bagDraft=[...settingsDraft.bag];renderSettings();
   }
   function renderSettings(){
     const s=B().state(),d=settingsDraft,roles=rolesFor(s,d),simple=A.simple.map(id=>E.role(s,id)).filter(Boolean);
-    show('线下抽牌 · 说书人设置',`<div class="draw-intro"><span class="eyebrow">先准备，再把设备交给玩家</span><h3>指定身份不受选牌位置影响</h3><p>例如锁定 5 号为贵族：5 号点任何牌都是贵族。其他座位随机；新手只会得到下方简单镇民。每个角色仅分配一次。</p></div><div class="draw-toolbar gap"><label class="field">角色来源<select id="draw-scope"><option value="script" ${d.scope!=='all'?'selected':''}>当前剧本 · ${esc(B().scriptName())}</option><option value="all" ${d.scope==='all'?'selected':''}>跨剧本角色池（说书人自行核对平衡）</option></select></label><p class="tiny muted">需要在暗流局加入贵族等角色，可选跨剧本角色池。固定角色也必须存在于角色袋中。</p></div><div class="seat-settings gap">${s.players.map((p,i)=>`<div class="seat-setting"><div><strong>${i+1} 号 · ${esc(p.name)}</strong><label class="newbie-toggle"><input type="checkbox" data-newbie="${esc(p.id)}" ${d.newbies.includes(p.id)?'checked':''}> 新手座位</label></div><label class="field">固定身份<select data-fixed="${esc(p.id)}"><option value="">随机分配</option>${roles.map(r=>`<option value="${esc(r.id)}" ${d.fixed[p.id]===r.id?'selected':''}>${title(r)}</option>`).join('')}</select></label></div>`).join('')}</div><details class="gap"><summary>新手简单角色池 · 已选 ${d.simplePool.length} 个</summary><p class="tiny muted gap">保守白名单，只含能力容易解释的善良镇民。不会分配恶魔、爪牙、酒鬼、疯子、失忆者等。可取消不适合本桌的角色。</p><div class="simple-pool gap">${simple.map(r=>`<label><input type="checkbox" data-simple="${esc(r.id)}" ${d.simplePool.includes(r.id)?'checked':''}><span>${esc(r.name)}</span><small>${esc(r.ability)}</small></label>`).join('')}</div></details><details class="gap"><summary>手动角色袋 · ${bagDraft.length} / ${s.players.length}（可选）</summary><p class="tiny muted gap">留空则按建议配比生成。手动选袋需每人一个不同角色；16–30 人必须手动选袋。旅行者阵营请随后手动确认。</p><div class="row gap">${btn('draw-bag-clear','清空角色袋','','small')}</div><div class="bag-pool gap">${roles.map(r=>`<label><input type="checkbox" data-bag="${esc(r.id)}" ${bagDraft.includes(r.id)?'checked':''}>${esc(r.name)}</label>`).join('')}</div></details><div class="callout gap">重新准备会清空本轮确认记录和当前身份；姓名、笔记与生死保留。只允许在布置阶段重新发牌。教父、气球驾驶员等角色的额外设置调整，请用手动角色袋确认。</div>`,btn('close-modal','取消')+btn('draw-prepare','保存设置并准备角色袋','','primary'));
+    show('线下抽牌 · 说书人设置',`<div class="draw-intro"><span class="eyebrow">先准备，再把设备交给玩家</span><h3>指定身份不受选牌位置影响</h3><p>例如锁定 5 号为贵族：5 号点任何牌都是贵族。其他座位随机；新手只会得到下方简单镇民。每个角色仅分配一次。</p></div><div class="draw-toolbar gap"><label class="field">角色来源<select id="draw-scope"><option value="script" ${d.scope!=='all'?'selected':''}>当前剧本 · ${esc(B().scriptName())}</option><option value="all" ${d.scope==='all'?'selected':''}>跨剧本角色池（说书人自行核对平衡）</option></select></label><p class="tiny muted">需要在暗流局加入贵族等角色，可选跨剧本角色池。固定角色也必须存在于角色袋中。</p></div><div class="seat-settings gap">${s.players.map((p,i)=>`<div class="seat-setting"><div><strong>${i+1} 号 · ${esc(p.name)}</strong><label class="newbie-toggle"><input type="checkbox" data-newbie="${esc(p.id)}" ${d.newbies.includes(p.id)?'checked':''}> 新手座位</label></div><label class="field">固定身份<select data-fixed="${esc(p.id)}"><option value="">随机分配</option>${roles.map(r=>`<option value="${esc(r.id)}" ${d.fixed[p.id]===r.id?'selected':''}>${title(r)}</option>`).join('')}</select></label></div>`).join('')}</div><details class="gap"><summary>新手简单角色池 · 已选 ${d.simplePool.length} 个</summary><p class="tiny muted gap">保守白名单，只含能力容易解释的善良镇民。不会分配恶魔、爪牙、酒鬼、疯子、失忆者等。可取消不适合本桌的角色。</p><div class="simple-pool gap">${simple.map(r=>`<label><input type="checkbox" data-simple="${esc(r.id)}" ${d.simplePool.includes(r.id)?'checked':''}><span>${esc(r.name)}</span><small>${esc(r.ability)}</small></label>`).join('')}</div></details><details class="gap"><summary>手动角色袋 · ${bagDraft.length} / ${s.players.length}（可选）</summary><p class="tiny muted gap">留空则按建议配比生成。手动选袋需每人一个不同角色；16–30 人必须手动选袋。旅行者阵营请随后手动确认。</p><div class="row gap">${btn('draw-bag-clear','清空角色袋','','small')}</div>${bagPicker(s,roles)}</details><div class="callout gap">重新准备会清空本轮确认记录和当前身份；姓名、笔记与生死保留。只允许在布置阶段重新发牌。教父、气球驾驶员等角色的额外设置调整，请用手动角色袋确认。</div>`,btn('close-modal','取消')+btn('draw-prepare','保存设置并准备角色袋','','primary'));
     $('#overlay-root .draw-intro')?.insertAdjacentHTML('beforeend','<div class="newbie-candidates"></div>');updateCandidates();
   }
   function updateCandidates(){
+    updateBagPreview();
     if(!settingsDraft||!$('.newbie-candidates'))return;const s=B().state(),d=settingsDraft,eligible=[...new Set(rolesFor(s,d).filter(r=>A.safe(s,r.id,d)&&(!bagDraft.length||bagDraft.includes(r.id))).map(r=>r.name))];
     $('.newbie-candidates').innerHTML=`<strong>本桌新手可能抽到 · ${eligible.length} 种</strong><p>${esc(eligible.join('、')||'当前没有可用角色；请调整下方简单角色池、角色来源或手动角色袋。')}</p><small>从当前剧本与勾选白名单的交集中随机选；手动角色袋还会进一步限制。固定身份优先，新手不会抽到邪恶角色或外来者。</small>`;
     const summary=$('.simple-pool')?.closest('details')?.querySelector('summary');if(summary)summary.textContent=`新手简单角色池 · 已选 ${d.simplePool.length} · 本桌可用 ${eligible.length}`;
@@ -104,6 +122,8 @@
     try{
       const s=B().state();
       if(a==='draw-settings'){settings();return;}
+      if(a==='draw-role-detail'){collect();renderBagDetail(target.dataset.id);$('#bag-role-info')?.scrollIntoView({block:'nearest'});return;}
+      if(a==='draw-role-toggle'){collect();const checkbox=[...document.querySelectorAll('[data-bag]')].find(el=>el.dataset.bag===target.dataset.id);if(checkbox){checkbox.checked=!checkbox.checked;collect();updateCandidates();}return;}
       if(a==='draw-bag-clear'){collect();bagDraft=[];renderSettings();return;}
       if(a==='draw-prepare'){
         collect();const candidate=E.copy(s);candidate.draw=E.copy(settingsDraft);A.prepare(candidate,bagDraft);

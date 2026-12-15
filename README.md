@@ -6,6 +6,8 @@
 
 主题随对局阶段自动切换：夜晚为暗色，白天为亮色；开局准备与结束页保持亮色。撤销、刷新和公开视角也按保存的对局阶段显示。
 
+手动角色袋按镇民、外来者、爪牙、恶魔与旅行者分组显示图标。点击角色查看技能与评分，用独立的“选入”勾选决定角色袋；上方实时预览配比的蓝红局势分。正式魔典与局势顾问也显示蓝方（善良）、红方（邪恶）分数和进度条，两方合计 100 分，沿用经验评分；未满员预览仅供参考，不是胜率。评分只在说书人视角显示。
+
 [下载最新安装包](https://github.com/wangliang33/clocktower-storyteller/releases/latest/download/clocktower-v1.zip) · [下载离线 HTML](https://github.com/wangliang33/clocktower-storyteller/releases/latest/download/clocktower-offline.html) · [所有版本](https://github.com/wangliang33/clocktower-storyteller/releases)
 
 发牌完成后，“首夜准备”自动选好三个本剧本未在场的善良恶魔伪装，同时排除玩家的认知角色。可直接调整，修改与取消后刷新会保留；“重新生成三个伪装”会重新选择。5–6 人局按特殊规则处理，可用角色不足时提示补选。

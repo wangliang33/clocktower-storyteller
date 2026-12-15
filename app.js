@@ -81,8 +81,8 @@
     window.ClockFlowUI?.enhance();
     if(!ui.public&&innerWidth>980)$('.nav-list')?.insertAdjacentHTML('beforeend',button('tools','更多说书人工具','grid'));
     if(ui.public)renderPublic();
-    arrangeSeats();
     window.ClockAdvisorUI?.render();
+    arrangeSeats();
     window.ClockAdvisorUI?.sync();
     if(loadError){toast(loadError);loadError='';}
   }

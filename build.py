@@ -8,10 +8,10 @@ ROOT = HERE.parent
 html = (HERE / 'index.html').read_text()
 css = (HERE / 'styles.css').read_text().replace('@charset "UTF-8";', '')
 html = re.sub(r'<link rel="stylesheet" href="styles\.css(?:\?[^"\s]*)?">', lambda match: '<style>\n' + css + '\n</style>', html)
-html = html.replace('<link rel="stylesheet" href="drawing.css">', '<style>' + (HERE / 'drawing.css').read_text() + '</style>')
+html = re.sub(r'<link rel="stylesheet" href="drawing\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'drawing.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="effects\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'effects.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="flows\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'flows.css').read_text() + '</style>', html)
-html = html.replace('<link rel="stylesheet" href="advisor.css">', '<style>' + (HERE / 'advisor.css').read_text() + '</style>')
+html = re.sub(r'<link rel="stylesheet" href="advisor\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'advisor.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="theme\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'theme.css').read_text() + '</style>', html)
 for name in ['roles.js', 'translations.js', 'source-data.js', 'engine.js', 'effects.js', 'flows.js', 'allocation.js', 'drawing.js', 'effects-ui.js', 'flows-ui.js', 'advisor.js', 'app.js', 'advisor-ui.js']:
     code = (HERE / name).read_text().replace('</script', '<\\/script')

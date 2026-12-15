@@ -68,7 +68,16 @@
     if(!facts.length)limitations.push('尚无技能使用记录，不能判定技能收益。');
     if(rows.some(p=>p.confidence==='低'))limitations.push('部分角色只按类别和能力关键词估分，特殊胜负与自定义能力需要人工校准。');
     if(rows.some(p=>['traveler','fabled'].includes(p.category)))limitations.push('旅行者与传奇能力未纳入双方强度平均值，请单独核对影响。');
-    return {version:1,gameId:s.id,round:s.round,phase:s.phase,winner,index,label,parts,weights,rows,daily,goodExec,evilExec,suggestions,limitations:[...new Set(limitations)]};
+    const blueScore=winner==='good'?100:winner==='evil'?0:index;
+    return {version:1,gameId:s.id,round:s.round,phase:s.phase,winner,index,label,blueScore,redScore:100-blueScore,parts,weights,rows,daily,goodExec,evilExec,suggestions,limitations:[...new Set(limitations)]};
+  }
+  function previewBag(s,ids){
+    if(!ids.length)return null;
+    const preview=E.copy(s);
+    preview.phase='setup';preview.round=0;preview.winner='';preview.history=[];preview.nominations=[];preview.roleActions=[];preview.nightRecords=[];
+    preview.advisor={weights:{...s.advisor?.weights},roleScores:{...s.advisor?.roleScores}};
+    preview.players=ids.map((id,i)=>{const r=E.role(s,id);if(!r)throw Error('角色袋包含未知角色。');return {...E.copy(s.players[i%s.players.length]),id:'bag-'+i,role:id,shownRole:'',team:['minion','demon'].includes(r.team)?'evil':'good',alive:true,retained:false,used:false,statuses:[]};});
+    return {...assess(preview),previewCount:ids.length,expectedCount:s.players.length};
   }
   function snapshot(s){
     const result=assess(s);const anonymize=text=>s.players.reduce((t,p,i)=>t.split(p.name).join((i+1)+'号'),String(text||''));
@@ -76,6 +85,6 @@
     return {gameId:s.id,round:s.round,phase:s.phase,assessment:result,players:result.rows.map(p=>({...p,statuses:s.players.find(x=>x.id===p.id).statuses.filter(t=>!t.suspended).map(t=>({text:anonymize(t.text),source:t.source}))})),actions:usage(s).map(a=>({...a,result:anonymize(a.result)})),bluffs:s.bluffs.map(id=>E.role(s,id)?.name),rules:(s.globalReminders||[]).map(r=>({name:r.name,detail:anonymize(r.detail)}))};
   }
   function checkpoint(s){if(s.phase==='setup')return;s.advisor||={};s.advisor.timeline||=[];const r=assess(s),entry={round:s.round,phase:s.phase,index:r.index,label:r.label};s.advisor.timeline=s.advisor.timeline.filter(t=>!(t.round===s.round&&t.phase===s.phase));s.advisor.timeline.push(entry);}
-  root.ClockAdvisor={profile,capture,assess,snapshot,usage,checkpoint,defaults};
+  root.ClockAdvisor={profile,capture,assess,previewBag,snapshot,usage,checkpoint,defaults};
   if(typeof module!=='undefined')module.exports=root.ClockAdvisor;
 })(typeof window!=='undefined'?window:globalThis);

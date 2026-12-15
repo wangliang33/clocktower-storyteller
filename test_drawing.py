@@ -47,7 +47,8 @@ with sync_playwright() as pw:
     page.locator('[data-action=draw-return-confirm]').click()
     assert '贵族' in page.locator('.seat[data-id=p5]').inner_text()
     print('PASS fixed seat any card, simple newcomer, confirm/reload, no private storyteller DOM during draw')
-    page.locator('[data-action=catalog-open]').click()
+    page.locator('[data-action=tools]').first.click()
+    page.locator('#overlay-root [data-action=catalog-open]').click()
     assert '1155' in page.locator('.source-stats').inner_text()
     page.locator('#catalog-search').fill('奥德赛')
     page.locator('[data-action=catalog-detail]').first.click()
@@ -55,7 +56,8 @@ with sync_playwright() as pw:
     page.locator('[data-action=catalog-use]').click()
     assert page.evaluate('ClockEngine.getRoles(ClockBridge.state()).filter(r=>r.edition===\'custom\').length') >= 123
     print('PASS catalog detail and apply source roles')
-    page.locator('[data-action=source-rules]').click()
+    page.locator('[data-action=tools]').first.click()
+    page.locator('#overlay-root [data-action=source-rules]').click()
     assert '483' in page.locator('.modal').inner_text()
     page.locator('[data-action=close-modal]').first.click()
     for width in [1440, 780, 390]:

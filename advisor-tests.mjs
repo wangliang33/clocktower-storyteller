@@ -18,6 +18,13 @@ const vote=make();E.next(vote);E.next(vote);const before=A.assess(vote).index;E.
 const bad=make();E.next(bad);E.next(bad);E.nominate(bad,'p2','p1');['p1','p2','p3','p4','p5'].forEach(id=>E.toggleVote(bad,id));E.finalize(bad);E.execute(bad,false);check(A.assess(bad).parts.execution===-7&&A.assess(bad).daily[0].deaths===0,'execution without death separated');
 const old=make();old.phase='night';old.round=2;A.capture(old);check(old.advisor.originalEstimated,'legacy identity marked estimated');
 const unknown={id:'x',name:'自定义',team:'townsfolk',ability:'每个夜晚你得知一条信息'};check(A.profile(unknown).confidence==='低','custom marked low confidence');check(A.profile(unknown,9).score===9,'score override');
+const previewSource=make(),previewBefore=JSON.stringify(previewSource);
+check(A.previewBag(previewSource,[])===null,'empty bag has no invented score');
+const strong=A.previewBag(previewSource,['fortuneteller','empath','washerwoman','poisoner','imp']),weak=A.previewBag(previewSource,['drunk','recluse','butler','poisoner','imp']);
+check(strong.blueScore>weak.blueScore&&strong.redScore<weak.redScore,'role selection updates both sides consistently');
+check(strong.blueScore+strong.redScore===100&&strong.previewCount===5&&strong.expectedCount===10,'preview scores and player counts are explicit');
+check(JSON.stringify(previewSource)===previewBefore,'bag preview never changes players, history or original roles');
+previewSource.winner='evil';check(A.assess(previewSource).blueScore===0&&A.assess(previewSource).redScore===100,'declared winner matches the displayed meter');
 vm.runInContext(fs.readFileSync(new URL('source-data.js',import.meta.url),'utf8'),c);check(c.CLOCK_DATA.roles.length===483&&c.CLOCK_DATA.roles.every(r=>{const p=A.profile(r);return p.score>=0&&p.score<=10&&p.reason&&p.confidence;}),'all 483 roles have explained bounded scores');
 const duplicate=make();duplicate.roleActions=[{source:'p1',phase:'第 1 夜',blocked:false,result:'发动'},{source:'p1',phase:'第 1 夜',blocked:false,result:'确认'}];check(A.usage(duplicate)[0].effective===1,'duplicate flow and effect logs counted once');
 vote.advisor.weights={capacity:0,execution:0,information:0,pressure:0};check(A.assess(vote).index===50,'zero weights are honored');delete vote.advisor.weights;
