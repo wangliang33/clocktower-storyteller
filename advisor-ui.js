@@ -22,12 +22,14 @@
     const heading=document.querySelector('.board-heading');
     if(heading&&!document.querySelector('.board-balance')){heading.querySelector('p')?.remove();heading.firstElementChild.insertAdjacentHTML('beforeend',`<div class="board-balance">${balance(B().state().players.some(p=>p.role)?A.assess(B().state()):null,{compact:true})}</div>`);}
     const header=document.querySelector('.header-actions');if(header&&!header.querySelector('[data-action=advisor-open]')){const b=document.createElement('button');b.type='button';b.dataset.action='advisor-open';b.textContent='局势顾问';header.insertBefore(b,header.firstChild);}
+    if(header&&!header.querySelector('[data-action=advisor-chat]'))header.insertAdjacentHTML('afterbegin',btn('chat','AI 聊天'));
     if(B().ui().tab!=='advisor')return;
     const panel=document.querySelector('#panel');if(!panel)return;
     const s=B().state(),r=A.assess(s);
-    panel.innerHTML=`<div class="advisor"><div class="panel-heading"><h2>说书人 · 局势顾问</h2></div><div class="advisor-nav">${btn('assessment','局势与评分',mode==='assessment'?'aria-pressed="true"':'')}${btn('settings','模型 / TRAE',mode==='settings'?'aria-pressed="true"':'')}</div>${error?`<p class="advisor-error" role="alert">${esc(error)}</p>`:''}${mode==='settings'?settings():assessment(r)}</div>`;
+    panel.innerHTML=`<div class="advisor"><div class="panel-heading"><h2>说书人 · ${mode==='chat'?'AI 聊天':'局势顾问'}</h2></div><div class="advisor-nav">${btn('chat','AI 聊天',mode==='chat'?'aria-pressed="true"':'')}${btn('assessment','局势与评分',mode==='assessment'?'aria-pressed="true"':'')}${btn('settings','模型 / TRAE',mode==='settings'?'aria-pressed="true"':'')}</div>${error?`<p class="advisor-error" role="alert">${esc(error)}</p>`:''}${mode==='chat'?window.ClockChat?.view()||'':mode==='settings'?settings():assessment(r)}</div>`;
+    if(mode==='chat')window.ClockChat?.afterRender();
     if(mode==='assessment'){const table=panel.querySelectorAll('.advisor-table table')[1];const th=document.createElement('th');th.textContent='局势';table.querySelector('thead tr').append(th);table.querySelectorAll('tbody tr').forEach((tr,i)=>{const d=r.daily[i];if(!d)return;const td=document.createElement('td');td.textContent=d.round===r.round?r.label+' '+r.index:d.trend?d.trend.label+' '+d.trend.index:'旧局无快照';tr.append(td);});}
-    if(!poll&&connection)poll=setInterval(async()=>{if(B().ui().public||B().ui().tab!=='advisor'||pending)return;try{await sync();const v=await api('advice');if(v.advice?.revision===revision&&JSON.stringify(v.advice)!==JSON.stringify(modelAdvice)){modelAdvice=v.advice;render();}}catch{}},2500);
+    if(!poll&&connection)poll=setInterval(async()=>{if(B().ui().public||B().ui().tab!=='advisor'||pending||mode==='chat')return;try{await sync();const v=await api('advice');if(v.advice?.revision===revision&&JSON.stringify(v.advice)!==JSON.stringify(modelAdvice)){modelAdvice=v.advice;render();}}catch{}},2500);
   }
   function assessment(r){
     const team=t=>t==='evil'?'邪恶':'善良';
@@ -44,6 +46,7 @@
     error='';
     try{
       if(action==='open'){B().ui().tab='advisor';B().ui().mobileView='panel';mode='assessment';B().render();render();sync().catch(()=>{});return;}
+      if(action==='chat'){B().ui().tab='advisor';B().ui().mobileView='panel';mode='chat';B().render();render();return;}
       if(action==='assessment'){mode='assessment';render();return;}
       if(action==='settings'){mode='settings';render();config=await api('config');render();return;}
       if(action==='copy'){await copy(JSON.stringify(A.snapshot(B().state()),null,2));return;}
@@ -59,6 +62,6 @@
   });
   document.addEventListener('change',event=>{if(event.target.id==='advisor-provider'){config||={profiles:{}};config.provider=event.target.value;render();}});
   document.addEventListener('submit',event=>{if(event.target.id?.startsWith('advisor-'))event.preventDefault();});
-  window.ClockAdvisorUI={render,balance,sync:()=>sync().catch(()=>{}),reset:()=>{lastSnapshot='';revision='';modelAdvice=null;}};
+  window.ClockAdvisorUI={render,balance,api,copy,syncChat:sync,sync:()=>sync().catch(()=>{}),reset:()=>{lastSnapshot='';revision='';modelAdvice=null;}};
   B().render();
 })();

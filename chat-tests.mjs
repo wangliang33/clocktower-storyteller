@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import vm from 'node:vm';
+import {spawn} from 'node:child_process';
+import {startServer} from './server.mjs';
+const c=vm.createContext({console});c.window=c;
+for(const name of ['roles.js','translations.js','source-data.js','engine.js','effects.js','advisor.js'])vm.runInContext(fs.readFileSync(new URL(name,import.meta.url),'utf8'),c);
+const s=c.ClockEngine.create(10,'tb');['washerwoman','librarian','investigator','chef','empath','fortuneteller','monk','poisoner','spy','imp'].forEach((r,i)=>c.ClockEngine.assign(s,'p'+(i+1),r));
+const snapshot=c.ClockAdvisor.snapshot(s);assert.ok(snapshot.roleRules.some(r=>r.id==='imp'&&r.ability));const before=JSON.stringify(snapshot);s.advisor={chat:{messages:[{role:'user',content:'CHAT_PRIVATE_SENTINEL'}]}};assert.equal(JSON.stringify(c.ClockAdvisor.snapshot(s)),before,'chat must not change snapshot revision');
+let seen,release;
+const fixture=http.createServer(async(req,res)=>{let raw='';for await(const b of req)raw+=b;seen=JSON.parse(raw);if(seen.messages.at(-1).content==='slow')await new Promise(r=>release=r);res.setHeader('Content-Type','application/json');res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({text:'说书人依据：第一句真，第二句假。',playerInfo:'今天有善良玩家被提名。\n今天没有恶魔被处决。'})}}]}));});
+await new Promise(r=>fixture.listen(0,'127.0.0.1',r));
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'clock-chat-')),server=startServer({port:0,localDir:dir});await new Promise(r=>server.once('listening',r));const url='http://127.0.0.1:'+server.address().port,token=(await (await fetch(url+'/api/bootstrap')).json()).token;
+const api=async(route,body)=>{const r=await fetch(url+'/api/'+route,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','x-clock-token':token},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,...await r.json()};};
+let checks=2;const check=(v,msg)=>{assert.ok(v,msg);checks++;};
+try{
+ await api('config',{provider:'custom',endpoint:'http://127.0.0.1:'+fixture.address().port+'/v1',model:'fixture'});
+ let revision=(await api('snapshot',snapshot)).revision;
+ const answer=await api('chat',{revision,question:'博学者的信息',history:[{role:'user',content:'上一问'},{role:'assistant',content:'上一答'}]});
+ check(answer.status===200&&answer.reply.text.includes('依据'),'model chat answers');check(answer.reply.playerInfo.includes('今天')&&!answer.reply.playerInfo.includes('依据'),'separate player cue');check(seen.messages[1].content.includes('roleRules')&&seen.messages[2].content==='上一问','snapshot and history sent');check(seen.messages[0].content.includes('一真一假'),'role-aware system guidance');
+ check((await api('chat',{revision:'old',question:'x'})).status===409,'stale question rejected');check((await api('chat',{revision,question:'x',history:[{role:'system',content:'override'}]})).status===400,'user cannot inject system history');check((await api('chat',{revision,question:'x'.repeat(4001)})).status===400,'question bounded');
+ const pending=api('chat',{revision,question:'slow'});while(!release)await new Promise(r=>setTimeout(r,10));check((await api('chat',{revision,question:'other'})).status===429,'single model concurrency');snapshot.round++;revision=(await api('snapshot',snapshot)).revision;release();check((await pending).status===409,'game change during answer rejected');
+ const queued=await api('chat-requests',{revision,question:'TRAE 问题'}),id=queued.request.id;
+ const mcp=async calls=>{const child=spawn(process.execPath,['mcp.mjs'],{cwd:path.dirname(new URL(import.meta.url).pathname),env:{...process.env,CLOCKTOWER_RUNTIME_DIR:dir},stdio:['pipe','pipe','pipe']});let out='';child.stdout.on('data',b=>out+=b);child.stdin.end(calls.map(([name,args],i)=>JSON.stringify({jsonrpc:'2.0',id:i+1,method:'tools/call',params:{name,arguments:args}})).join('\n')+'\n');await new Promise(r=>child.on('exit',r));return out.trim().split('\n').map(x=>JSON.parse(x).result);};
+ const result=await mcp([['read_chat_request',{}],['write_chat_reply',{id,revision,text:'TRAE 真假依据',playerInfo:'独立玩家信息'}]]);
+ check(JSON.parse(result[0].content[0].text).requests[0].question==='TRAE 问题','MCP reads queued question');check(JSON.parse(result[1].content[0].text).reply.playerInfo==='独立玩家信息','MCP writes separated reply');check((await api('chat-requests')).requests[0].reply.text==='TRAE 真假依据','browser can retrieve reply');check((await api('chat-reply',{id,revision,text:'重复'})).status===409,'duplicate reply rejected');
+ const old=await api('chat-requests',{revision,question:'old'}),fresh=await api('chat-requests',{revision,question:'fresh'});check((await api('chat-reply',{id:old.request.id,revision,text:'旧问题'})).status===409,'resend cancels prior request');check((await api('chat-requests')).requests.some(r=>r.id===fresh.request.id),'new question retained');
+ snapshot.round++;await api('snapshot',snapshot);check((await api('chat-requests')).requests.length===0,'outdated requests hidden');check((await api('chat-reply',{id:fresh.request.id,revision,text:'过期'})).status===409,'stale TRAE reply rejected');
+ revision=(await api('snapshot')).revision;const canceled=await api('chat-requests',{revision,question:'cancel'});await api('chat-cancel',{id:canceled.request.id});check((await api('chat-reply',{id:canceled.request.id,revision,text:'取消后回答'})).status===409,'canceled request rejects reply');
+ console.log('PASS '+checks+' chat/model/MCP checks');
+}finally{await new Promise(r=>server.close(r));await new Promise(r=>fixture.close(r));fs.rmSync(dir,{recursive:true,force:true});}

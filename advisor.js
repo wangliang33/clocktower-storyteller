@@ -82,7 +82,8 @@
   function snapshot(s){
     const result=assess(s);const anonymize=text=>s.players.reduce((t,p,i)=>t.split(p.name).join((i+1)+'号'),String(text||''));
     result.daily.forEach(d=>d.actions.forEach(a=>a.result=anonymize(a.result)));
-    return {gameId:s.id,round:s.round,phase:s.phase,assessment:result,players:result.rows.map(p=>({...p,statuses:s.players.find(x=>x.id===p.id).statuses.filter(t=>!t.suspended).map(t=>({text:anonymize(t.text),source:t.source}))})),actions:usage(s).map(a=>({...a,result:anonymize(a.result)})),bluffs:s.bluffs.map(id=>E.role(s,id)?.name),rules:(s.globalReminders||[]).map(r=>({name:r.name,detail:anonymize(r.detail)}))};
+    const roleRules=E.getRoles(s).filter(r=>E.inScript(s,r)||s.players.some(p=>p.role===r.id||p.shownRole===r.id)).map(r=>({id:r.id,name:r.name,team:r.team,ability:r.ability,firstNightReminder:r.firstNightReminder,otherNightReminder:r.otherNightReminder}));
+    return {gameId:s.id,round:s.round,phase:s.phase,roleRules,assessment:result,players:result.rows.map(p=>({...p,statuses:s.players.find(x=>x.id===p.id).statuses.filter(t=>!t.suspended).map(t=>({text:anonymize(t.text),source:t.source}))})),actions:usage(s).map(a=>({...a,result:anonymize(a.result)})),bluffs:s.bluffs.map(id=>E.role(s,id)?.name),rules:(s.globalReminders||[]).map(r=>({name:r.name,detail:anonymize(r.detail)}))};
   }
   function checkpoint(s){if(s.phase==='setup')return;s.advisor||={};s.advisor.timeline||=[];const r=assess(s),entry={round:s.round,phase:s.phase,index:r.index,label:r.label};s.advisor.timeline=s.advisor.timeline.filter(t=>!(t.round===s.round&&t.phase===s.phase));s.advisor.timeline.push(entry);}
   root.ClockAdvisor={profile,capture,assess,previewBag,snapshot,usage,checkpoint,defaults};

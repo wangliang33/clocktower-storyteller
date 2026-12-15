@@ -1,0 +1,104 @@
+"""Exercise chat through actual browser controls and an isolated model fixture."""
+import atexit,json,re,subprocess,tempfile,threading
+from http.server import BaseHTTPRequestHandler,HTTPServer
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+ROOT=Path(__file__).resolve().parent
+seen=[]
+class Model(BaseHTTPRequestHandler):
+    def log_message(self,*args): pass
+    def do_POST(self):
+        data=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        seen.append(data)
+        content='连接成功' if len(data['messages'])==1 else json.dumps({'text':'给说书人：第一句真，第二句假。秘密依据只在这里。','playerInfo':'第一条玩家信息。\n第二条玩家信息。'},ensure_ascii=False)
+        self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers()
+        self.wfile.write(json.dumps({'choices':[{'message':{'content':content}}]},ensure_ascii=False).encode())
+fixture=HTTPServer(('127.0.0.1',0),Model);threading.Thread(target=fixture.serve_forever,daemon=True).start()
+temp=tempfile.TemporaryDirectory(prefix='clock-chat-browser-')
+service=subprocess.Popen(['node','--input-type=module','-e',"import {startServer} from './server.mjs';startServer({port:0,localDir:process.argv[1]});",temp.name],cwd=ROOT,stdout=subprocess.PIPE,text=True)
+URL=re.search(r'http://localhost:\d+',service.stdout.readline()).group()
+def cleanup():
+    service.terminate();service.wait(timeout=10);fixture.shutdown();temp.cleanup()
+atexit.register(cleanup)
+OUT=Path('/tmp/clocktower-chat-browser');OUT.mkdir(exist_ok=True)
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(headless=True)
+    page=browser.new_page(viewport={'width':1366,'height':768});errors=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.goto(URL)
+    page.locator('[data-action=advisor-chat]').first.click()
+    page.locator('#chat-question').fill('未配置模型时的问题')
+    page.locator('[data-chat=send]').click()
+    page.locator('.advisor-error').filter(has_text='请先保存模型').wait_for()
+    assert page.locator('#chat-question').input_value()=='未配置模型时的问题'
+    page.locator('[data-action=advisor-settings]').click()
+    page.locator('#advisor-provider').select_option('custom')
+    page.locator('#advisor-endpoint').fill('http://127.0.0.1:'+str(fixture.server_port)+'/v1')
+    page.locator('#advisor-model').fill('fixture')
+    page.locator('[data-action=advisor-save-model]').click()
+    page.wait_for_function('document.querySelector("#advisor-model").value==="fixture"')
+    page.locator('[data-action=advisor-chat]').first.click()
+    page.locator('#chat-actor').select_option('p1')
+    page.locator('[data-chat=savant]').click()
+    page.locator('[data-chat=send]').click()
+    page.locator('.chat-message.assistant').wait_for()
+    assert seen[-1]['messages'][1]['content'].find('roleRules')>=0
+    page.locator('[data-chat=adopt]').last.click()
+    assert '秘密' not in page.locator('#chat-cue').input_value()
+    page.locator('[data-chat=save-cue]').click()
+    page.wait_for_function('ClockBridge.state().preparations.p1?.result.includes("第一条")')
+    assert page.evaluate('ClockFlow.get(ClockBridge.state(),"p1").result.includes("第一条")')
+    assert page.evaluate('''()=>{const s=ClockEngine.copy(ClockBridge.state());s.phase='night';s.round=2;return !ClockFlow.get(s,'p1').result.includes('第一条')}''')
+    page.locator('[data-chat=show]').click()
+    page.locator('.cue-screen').wait_for()
+    assert '秘密' not in page.locator('.cue-screen').inner_text()
+    page.locator('[data-action=cue-close]').click()
+    page.locator('#chat-question').fill('刷新保留的草稿')
+    page.reload();page.locator('[data-action=advisor-chat]').first.click()
+    assert page.locator('#chat-question').input_value()=='刷新保留的草稿'
+    assert page.locator('.chat-message.assistant').count()==1
+    assert page.locator('#chat-cue').input_value().startswith('第一条')
+    page.evaluate('ClockBridge.mutate(s=>ClockEngine.status(s,"p1","中毒","p2"))')
+    page.locator('[data-chat=show]').click()
+    page.locator('.advisor-error').filter(has_text='对局已变化').wait_for()
+    assert page.locator('.cue-screen').count()==0
+    page.locator('#chat-channel').select_option('trae')
+    page.locator('#chat-question').fill('TRAE 请给当前角色建议')
+    page.locator('[data-chat=send]').click()
+    page.wait_for_function('!!ClockBridge.state().advisor.chat.waiting')
+    page.reload();page.locator('[data-action=advisor-chat]').first.click()
+    page.evaluate('''async()=>{const b=await (await fetch('/api/bootstrap')).json();const h={'x-clock-token':b.token,'Content-Type':'application/json'};const v=await (await fetch('/api/chat-requests',{headers:h})).json();const r=v.requests.find(r=>!r.reply);await fetch('/api/chat-reply',{method:'POST',headers:h,body:JSON.stringify({id:r.id,revision:r.revision,text:'TRAE 回复已到达',playerInfo:'TRAE 玩家信息'})});}''')
+    page.locator('.chat-message.assistant').filter(has_text='TRAE 回复已到达').wait_for()
+    page.locator('#chat-question').fill('取消的问题');page.locator('[data-chat=send]').click()
+    page.wait_for_function('!!ClockBridge.state().advisor.chat.waiting')
+    page.locator('[data-chat=cancel]').click()
+    page.wait_for_function('!ClockBridge.state().advisor.chat.waiting')
+    page.locator('#chat-question').fill('布局草稿')
+    for width,height in [(1366,768),(1440,900),(390,844),(768,1024)]:
+        page.set_viewport_size({'width':width,'height':height})
+        for phase in ['day','night']:
+            page.evaluate('(phase)=>ClockBridge.mutate(s=>{s.phase=phase;s.round=1})',phase)
+            page.locator('[data-action=advisor-chat]').first.click()
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(width,phase,'horizontal overflow')
+            assert page.evaluate('document.documentElement.scrollHeight<=innerHeight+1'),(width,phase,'page vertical overflow')
+            assert page.locator('#chat-question').input_value()=='布局草稿'
+            page.screenshot(path=str(OUT/f'{width}-{phase}.png'))
+    page.evaluate('ClockBridge.ui().public=true;ClockBridge.render()')
+    assert page.locator('.chat-room').count()==0
+    assert page.locator('[data-action=advisor-chat]').count()==0
+    assert '秘密依据' not in page.locator('#app').inner_text()
+    page.evaluate('ClockBridge.ui().public=false;ClockBridge.render()')
+    page.locator('[data-action=new]').click();page.locator('[data-action=new-save]').click()
+    page.locator('[data-action=advisor-chat]').first.click()
+    assert page.locator('.chat-message').count()==0
+    assert page.locator('#chat-question').input_value()==''
+    assert page.locator('#chat-cue').input_value()==''
+    assert not errors,errors
+    offline=browser.new_context(offline=True).new_page()
+    offline.goto((ROOT.parent/'钟楼说书人-离线版.html').as_uri())
+    offline.locator('[data-action=advisor-chat]').first.click()
+    offline.locator('#chat-question').fill('离线模型问题');offline.locator('[data-chat=send]').click()
+    offline.locator('.advisor-error').filter(has_text='启动脚本').wait_for()
+    assert offline.locator('script[src],link[rel=stylesheet]').count()==0
+    browser.close()
+print('PASS chat browser: model, TRAE, refresh, role cue, stale guard, public privacy, 8 layouts; screenshots',OUT)

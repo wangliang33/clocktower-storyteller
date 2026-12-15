@@ -1,9 +1,9 @@
 {
   "name": "clocktower-storyteller",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Offline storyteller grimoire with local model and TRAE MCP support",
   "license": "GPL-3.0-only",
   "engines": {"node": ">=20"},
-  "scripts": {"start": "node server.mjs --open", "mcp": "node mcp.mjs", "test": "node tests.mjs && node allocation-tests.mjs && node effects-tests.mjs && node preparation-tests.mjs && node bluffs-tests.mjs && node advisor-tests.mjs"}
+  "scripts": {"start": "node server.mjs --open", "mcp": "node mcp.mjs", "test": "node tests.mjs && node allocation-tests.mjs && node effects-tests.mjs && node preparation-tests.mjs && node bluffs-tests.mjs && node advisor-tests.mjs && node chat-tests.mjs"}
 }
