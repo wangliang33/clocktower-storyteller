@@ -4,7 +4,7 @@
 
 ## 打开
 
-[下载最新安装包](https://github.com/wangliang33/clocktower-storyteller/releases/latest/download/clocktower-v1.zip) · [下载离线 HTML](https://github.com/wangliang33/clocktower-storyteller/releases/latest/download/钟楼说书人-离线版.html) · [所有版本](https://github.com/wangliang33/clocktower-storyteller/releases)
+[下载最新安装包](https://github.com/wangliang33/clocktower-storyteller/releases/latest/download/clocktower-v1.zip) · [下载离线 HTML](https://github.com/wangliang33/clocktower-storyteller/releases/latest/download/clocktower-offline.html) · [所有版本](https://github.com/wangliang33/clocktower-storyteller/releases)
 
 发牌完成后，“首夜准备”自动选好三个本剧本未在场的善良恶魔伪装，同时排除玩家的认知角色。可直接调整，修改与取消后刷新会保留；“重新生成三个伪装”会重新选择。5–6 人局按特殊规则处理，可用角色不足时提示补选。
 
