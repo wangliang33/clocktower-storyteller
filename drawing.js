@@ -1,7 +1,9 @@
 (function(root){
   'use strict';
   const E=root.ClockEngine,A=root.ClockAllocation,$=s=>document.querySelector(s),B=()=>root.ClockBridge;
-  let currentSeat='',picked=null,settingsDraft=null,bagDraft=[],bagDetail='',catalogQuery='',catalogPage=0,privateReturn=false,scriptIndex=null;
+  let currentSeat='',picked=null,settingsDraft=null,settingsState=null,settingsNewGame=false,bagDraft=[],bagDetail='',catalogQuery='',catalogPage=0,privateReturn=false,scriptIndex=null;
+  const bagTeams={townsfolk:'镇民',outsider:'外来者',minion:'爪牙',demon:'恶魔'};
+  function freshSettingsGame(s,n){const game=E.create(n,s.script,s.players.slice(0,n).map(p=>p.name));for(const key of ['title','customRoles','scriptTitle','orderOverrides'])if(s[key]!=null)game[key]=E.copy(s[key]);if(s.scriptTitle)game.title=s.scriptTitle+'的故事';game.globalReminders=E.copy((s.globalReminders||[]).filter(r=>r.name===s.scriptTitle+' · 附加规则'));return game;}
   const esc=x=>B().esc(x),btn=(a,t,attr='',cls='')=>`<button type="button" data-action="${a}" class="${cls}" ${attr}>${t}</button>`;
   const title=x=>`${esc(x.name)} · ${esc(x.id)}`;
   function show(title,body,footer='',wide=true){B().closeModal();$('#overlay-root').innerHTML=B().modal(title,body,footer,wide);$('#overlay-root button, #overlay-root input')?.focus();}
@@ -12,29 +14,32 @@
     return `<div id="bag-balance" class="gap"></div><div id="bag-role-info" class="bag-role-info gap"><p class="tiny muted">点击角色图标或名称查看技能，再勾选“选入”决定角色袋。</p></div><div class="bag-groups gap">${Object.entries(teams).map(([team,name])=>{const group=roles.filter(r=>r.team===team);return group.length?`<section class="bag-group"><h4>${name} <span data-bag-count="${team}"></span></h4><div class="bag-pool">${group.map(r=>`<article class="bag-role"><button type="button" class="bag-role-detail" data-action="draw-role-detail" data-id="${esc(r.id)}" aria-label="查看${esc(r.name)}技能">${B().token(r)}<span><strong>${esc(r.name)}</strong><small>${root.ClockAdvisor.profile(r,s.advisor?.roleScores?.[r.id]).score} 分 · 查看技能</small></span></button><label class="bag-toggle"><input type="checkbox" data-bag="${esc(r.id)}" ${bagDraft.includes(r.id)?'checked':''} aria-label="选入${esc(r.name)}">选入</label></article>`).join('')}</div></section>`:'';}).join('')}</div>`;
   }
   function renderBagDetail(id){
-    const node=$('#bag-role-info'),s=B().state(),r=E.role(s,id);if(!node||!r)return;
+    const node=$('#bag-role-info'),s=settingsState||B().state(),r=E.role(s,id);if(!node||!r)return;
     bagDetail=id;const score=root.ClockAdvisor.profile(r,s.advisor?.roleScores?.[r.id]);
     node.innerHTML=`<div class="bag-info-heading">${B().token(r)}<div><h4>${esc(r.name)} <small>${score.score} 分</small></h4><p class="tiny muted">${esc(score.reason)} · ${esc(score.confidence)}可信度</p></div>${btn('draw-role-toggle',bagDraft.includes(id)?'移出角色袋':'选入角色袋',`data-id="${esc(id)}"`,bagDraft.includes(id)?'small':'small primary')}</div><p class="bag-ability">${esc(r.ability||'此角色暂无技能说明，请按剧本裁定。')}</p>${r.firstNightReminder?`<p class="tiny muted">首夜：${esc(r.firstNightReminder)}</p>`:''}${r.otherNightReminder?`<p class="tiny muted">其他夜晚：${esc(r.otherNightReminder)}</p>`:''}`;
     document.querySelectorAll('.bag-role-detail').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===id)));
   }
   function updateBagPreview(){
-    if(!settingsDraft||!$('#bag-balance'))return;const s=B().state(),r=root.ClockAdvisor.previewBag(s,bagDraft);
+    if(!settingsDraft||!$('#bag-balance'))return;const s=settingsState,r=root.ClockAdvisor.previewBag(s,bagDraft);
     $('#bag-balance').innerHTML=root.ClockAdvisorUI.balance(r,{preview:true});
-    const summary=$('.bag-groups')?.closest('details')?.querySelector('summary');if(summary)summary.textContent=`手动角色袋 · ${bagDraft.length} / ${s.players.length}（可选）`;
+    const summary=$('.bag-groups')?.closest('details')?.querySelector('summary');if(summary)summary.textContent=`角色袋 · 已选 ${bagDraft.length} / ${s.players.length} · 可手动微调`;
     document.querySelectorAll('[data-bag-count]').forEach(el=>{const count=bagDraft.filter(id=>E.role(s,id)?.team===el.dataset.bagCount).length;el.textContent=`已选 ${count}`;});
+    const actual=$('#draw-bag-counts');if(actual)actual.textContent=bagDraft.length?`已选 ${bagDraft.length} / ${s.players.length} 人：${Object.entries(bagTeams).map(([team,name])=>`${name} ${bagDraft.filter(id=>E.role(s,id)?.team===team).length}`).join(' · ')}`:'尚未生成角色袋；点击随机生成，或在下方勾选角色。';
     if(bagDetail&&rolesFor(s,settingsDraft).some(r=>r.id===bagDetail))renderBagDetail(bagDetail);
   }
   function settings(){
-    const s=B().state();settingsDraft=E.copy(A.config(s));bagDraft=[...settingsDraft.bag];renderSettings();
+    const s=B().state();settingsNewGame=s.phase!=='setup';settingsState=settingsNewGame?freshSettingsGame(s,s.players.length):E.copy(s);settingsDraft=E.copy(A.config(s));bagDraft=[...settingsDraft.bag];bagDetail='';renderSettings();
   }
+  function countsPanel(s,d){const counts=d.counts||E.counts[s.players.length]||[0,0,0,1];return `<section class="draw-config gap"><h3>对局人数与角色配比</h3><div class="draw-config-top"><label class="field">总人数<input id="draw-count" type="number" min="5" max="30" step="1" value="${s.players.length}"></label><label class="field">配比方式<select id="draw-count-mode"><option value="default" ${!d.counts?'selected':''}>默认配比 · 自动处理已有角色调整</option><option value="manual" ${d.counts?'selected':''}>手动配比 · 按填写的最终人数</option></select></label></div><div class="draw-team-counts">${Object.entries(bagTeams).map(([team,name],i)=>`<label class="field">${name}人数<input data-draw-count="${team}" type="number" min="${team==='demon'?1:0}" max="30" step="1" value="${counts[i]}" ${!d.counts?'readonly':''}></label>`).join('')}</div><p id="draw-count-hint" class="tiny muted gap"></p><div class="row wrap gap">${btn('draw-generate',bagDraft.length?'重新随机生成角色袋':'随机生成角色袋','','primary')}${btn('draw-count-default','恢复默认配比','','small')}</div><p id="draw-bag-counts" class="tiny gap" aria-live="polite"></p></section>`;}
+  function updateCountHint(){const s=settingsState,d=settingsDraft,node=$('#draw-count-hint');if(!node)return;node.textContent=d.counts?`合计 ${d.counts.reduce((a,b)=>a+b,0)} / ${s.players.length} 人。这里填写最终人数，不再叠加男爵、方古或亡骨魔的配比调整。`:(E.counts[s.players.length]?`基础配比合计 ${s.players.length} 人；随机选到男爵、方古或亡骨魔后会自动调整，实际结果显示在下方。`:'16–30 人没有官方默认配比，请切换手动配比；含旅行者的对局也可直接勾选完整角色袋。');}
   function renderSettings(){
-    const s=B().state(),d=settingsDraft,roles=rolesFor(s,d),simple=A.simple.map(id=>E.role(s,id)).filter(Boolean);
-    show('线下抽牌 · 说书人设置',`<div class="draw-intro"><span class="eyebrow">先准备，再把设备交给玩家</span><h3>指定身份不受选牌位置影响</h3><p>例如锁定 5 号为贵族：5 号点任何牌都是贵族。其他座位随机；新手只会得到下方简单镇民。每个角色仅分配一次。</p></div><div class="draw-toolbar gap"><label class="field">角色来源<select id="draw-scope"><option value="script" ${d.scope!=='all'?'selected':''}>当前剧本 · ${esc(B().scriptName())}</option><option value="all" ${d.scope==='all'?'selected':''}>跨剧本角色池（说书人自行核对平衡）</option></select></label><p class="tiny muted">需要在暗流局加入贵族等角色，可选跨剧本角色池。固定角色也必须存在于角色袋中。</p></div><div class="seat-settings gap">${s.players.map((p,i)=>`<div class="seat-setting"><div><strong>${esc(E.playerName(s,p))}</strong><label class="newbie-toggle"><input type="checkbox" data-newbie="${esc(p.id)}" ${d.newbies.includes(p.id)?'checked':''}> 新手座位</label></div><label class="field">固定身份<select data-fixed="${esc(p.id)}"><option value="">随机分配</option>${roles.map(r=>`<option value="${esc(r.id)}" ${d.fixed[p.id]===r.id?'selected':''}>${title(r)}</option>`).join('')}</select></label></div>`).join('')}</div><details class="gap"><summary>新手简单角色池 · 已选 ${d.simplePool.length} 个</summary><p class="tiny muted gap">保守白名单，只含能力容易解释的善良镇民。不会分配恶魔、爪牙、酒鬼、疯子、失忆者等。可取消不适合本桌的角色。</p><div class="simple-pool gap">${simple.map(r=>`<label><input type="checkbox" data-simple="${esc(r.id)}" ${d.simplePool.includes(r.id)?'checked':''}><span>${esc(r.name)}</span><small>${esc(r.ability)}</small></label>`).join('')}</div></details><details class="gap"><summary>手动角色袋 · ${bagDraft.length} / ${s.players.length}（可选）</summary><p class="tiny muted gap">留空则按建议配比生成。手动选袋需每人一个不同角色；16–30 人必须手动选袋。旅行者阵营请随后手动确认。</p><div class="row gap">${btn('draw-bag-clear','清空角色袋','','small')}</div>${bagPicker(s,roles)}</details><div class="callout gap">重新准备会清空本轮确认记录和当前身份；姓名、笔记与生死保留。只允许在布置阶段重新发牌。教父、气球驾驶员等角色的额外设置调整，请用手动角色袋确认。</div>`,btn('close-modal','取消')+btn('draw-prepare','保存设置并准备角色袋','','primary'));
-    $('#overlay-root .draw-intro')?.insertAdjacentHTML('beforeend','<div class="newbie-candidates"></div>');updateCandidates();
+    const s=settingsState,d=settingsDraft,roles=rolesFor(s,d),simple=A.simple.map(id=>E.role(s,id)).filter(Boolean);
+    show('角色人数与随机配比 · '+B().scriptName(),`<div class="draw-intro"><span class="eyebrow">选定剧本，准备角色袋</span><h3>${esc(B().scriptName())}</h3><p>设置人数后随机生成角色袋，也可直接勾选角色。每人一张不同角色；固定座位优先，新手只分配简单镇民。</p></div>${countsPanel(s,d)}<div class="draw-toolbar gap"><label class="field">角色来源<select id="draw-scope"><option value="script" ${d.scope!=='all'?'selected':''}>当前剧本 · ${esc(B().scriptName())}</option><option value="all" ${d.scope==='all'?'selected':''}>跨剧本角色池（说书人自行核对平衡）</option></select></label><p class="tiny muted">角色不足时可调整配比或使用跨剧本角色池。固定角色也必须存在于角色袋中。</p></div><details class="gap" ${bagDraft.length?'open':''}><summary>角色袋 · 已选 ${bagDraft.length} / ${s.players.length} · 可手动微调</summary><p class="tiny muted gap">勾选需要的角色，人数需等于总人数。含旅行者时请手动选袋并确认其阵营。</p><div class="row gap">${btn('draw-bag-clear','清空角色袋','','small')}</div>${bagPicker(s,roles)}</details><details class="gap"><summary>固定座位与新手设置 · ${s.players.length} 人</summary><div class="seat-settings gap">${s.players.map(p=>`<div class="seat-setting"><div><strong>${esc(E.playerName(s,p))}</strong><label class="newbie-toggle"><input type="checkbox" data-newbie="${esc(p.id)}" ${d.newbies.includes(p.id)?'checked':''}> 新手座位</label></div><label class="field">固定身份<select data-fixed="${esc(p.id)}"><option value="">随机分配</option>${roles.map(r=>`<option value="${esc(r.id)}" ${d.fixed[p.id]===r.id?'selected':''}>${title(r)}</option>`).join('')}</select></label></div>`).join('')}</div></details><details class="gap"><summary>新手简单角色池 · 已选 ${d.simplePool.length} 个</summary><p class="tiny muted gap">只含能力容易解释的善良镇民，可取消不适合本桌的角色。</p><div class="simple-pool gap">${simple.map(r=>`<label><input type="checkbox" data-simple="${esc(r.id)}" ${d.simplePool.includes(r.id)?'checked':''}><span>${esc(r.name)}</span><small>${esc(r.ability)}</small></label>`).join('')}</div></details><div class="callout gap">${settingsNewGame?'确认后按此剧本新建对局，清空旧局角色与记录；沿用已有座位姓名。取消不会创建新对局。':'准备会清空本轮角色与能力记录；人数不变时保留姓名、笔记与生死。改变总人数后会新建对局。'}教父、气球驾驶员等额外设置由说书人确认。</div>`,btn('close-modal','取消')+btn('draw-prepare',settingsNewGame?'新建对局并准备角色袋':'保存设置并准备角色袋','','primary'));
+    $('#overlay-root .seat-settings')?.insertAdjacentHTML('beforebegin','<div class="newbie-candidates gap"></div>');updateCountHint();updateCandidates();
   }
   function updateCandidates(){
     updateBagPreview();
-    if(!settingsDraft||!$('.newbie-candidates'))return;const s=B().state(),d=settingsDraft,eligible=[...new Set(rolesFor(s,d).filter(r=>A.safe(s,r.id,d)&&(!bagDraft.length||bagDraft.includes(r.id))).map(r=>r.name))];
+    if(!settingsDraft||!$('.newbie-candidates'))return;const s=settingsState,d=settingsDraft,eligible=[...new Set(rolesFor(s,d).filter(r=>A.safe(s,r.id,d)&&(!bagDraft.length||bagDraft.includes(r.id))).map(r=>r.name))];
     $('.newbie-candidates').innerHTML=`<strong>本桌新手可能抽到 · ${eligible.length} 种</strong><p>${esc(eligible.join('、')||'当前没有可用角色；请调整下方简单角色池、角色来源或手动角色袋。')}</p><small>从当前剧本与勾选白名单的交集中随机选；手动角色袋还会进一步限制。固定身份优先，新手不会抽到邪恶角色或外来者。</small>`;
     const summary=$('.simple-pool')?.closest('details')?.querySelector('summary');if(summary)summary.textContent=`新手简单角色池 · 已选 ${d.simplePool.length} · 本桌可用 ${eligible.length}`;
   }
@@ -45,6 +50,7 @@
     d.simplePool=[...document.querySelectorAll('[data-simple]:checked')].map(el=>el.dataset.simple);
     bagDraft=[...document.querySelectorAll('[data-bag]:checked')].map(el=>el.dataset.bag);
     d.scope=$('#draw-scope').value;
+    d.counts=$('#draw-count-mode').value==='manual'?[...document.querySelectorAll('[data-draw-count]')].map(el=>el.value.trim()===''?NaN:Number(el.value)):null;
   }
   function clearDealtRoles(state){state.players.forEach(p=>{p.role='';p.shownRole='';p.team='good';p.used=false;p.retained=false;p.statuses=[];});state.preparations={};state.actionSessions={};state.roleActions=[];state.activeAction='';state.bluffs=[];delete state.bluffPreparation;state.completed=[];}
   function prepared(){
@@ -136,9 +142,11 @@
       if(a==='draw-role-detail'){collect();renderBagDetail(target.dataset.id);$('#bag-role-info')?.scrollIntoView({block:'nearest'});return;}
       if(a==='draw-role-toggle'){collect();const checkbox=[...document.querySelectorAll('[data-bag]')].find(el=>el.dataset.bag===target.dataset.id);if(checkbox){checkbox.checked=!checkbox.checked;collect();updateCandidates();}return;}
       if(a==='draw-bag-clear'){collect();bagDraft=[];renderSettings();return;}
+      if(a==='draw-count-default'){collect();settingsDraft.counts=null;bagDraft=[];renderSettings();return;}
+      if(a==='draw-generate'){collect();const candidate=E.copy(settingsState);candidate.draw=E.copy(settingsDraft);A.prepare(candidate);bagDraft=[...candidate.draw.bag];renderSettings();return;}
       if(a==='draw-prepare'){
-        collect();const candidate=E.copy(s);candidate.draw=E.copy(settingsDraft);A.prepare(candidate,bagDraft);
-        B().mutate(state=>{state.draw=candidate.draw;clearDealtRoles(state);E.log(state,'准备线下角色袋','设置','固定与新手分配已校验');});prepared();return;
+        collect();const candidate=E.copy(settingsState);candidate.draw=E.copy(settingsDraft);A.prepare(candidate,bagDraft);
+        B().mutate(state=>{if(settingsNewGame){Object.keys(state).forEach(key=>delete state[key]);Object.assign(state,candidate);B().ui().selected=state.players[0].id;B().ui().step='';B().ui().targets=[];}else state.draw=candidate.draw;clearDealtRoles(state);E.log(state,'准备线下角色袋','设置','角色人数、固定与新手分配已校验');});prepared();return;
       }
       if(a==='draw-redraw'){if(s.phase!=='setup')throw Error('只有布置阶段可以重新发牌。');show('重新发牌确认',`<p>保留当前角色袋、固定座位和新手设置，重新随机分配。已抽玩家必须重新抽牌，当前身份与角色能力记录会清空；已看过的身份无法撤回。</p>`,btn('draw-ready','取消')+btn('draw-redraw-confirm','确认重新发牌','','primary'));return;}
       if(a==='draw-ready'){prepared();return;}
@@ -157,12 +165,18 @@
       if(a==='catalog-open'){catalog();return;}
       if(a==='catalog-prev'||a==='catalog-next'){catalogPage+=a==='catalog-next'?1:-1;catalog();return;}
       if(a==='catalog-detail'){catalogDetail(target.dataset.slug);return;}
-      if(a==='catalog-use'){const detail=root.CLOCK_DATA.scripts[target.dataset.slug],roles=scriptRoles(detail);if(roles.unresolved.length)throw Error('源剧本只提供了编号，未提供这些角色的能力：'+roles.unresolved.join('、')+'。请下载原始 JSON 核对并补齐后导入。');if(!roles.length)throw Error('剧本没有可用角色。');B().mutate(state=>{state.customRoles=[...roles];state.script='custom';state.scriptTitle=detail.name;state.draw=A.initial();if(roles.extras.length)state.globalReminders=[...(state.globalReminders||[]),{id:'script-'+Date.now(),name:detail.name+' · 附加规则',detail:JSON.stringify(roles.extras,null,2)}];E.log(state,'切换剧本：'+detail.name,'设置');});B().closeModal();return;}
+      if(a==='catalog-use'){const detail=root.CLOCK_DATA.scripts[target.dataset.slug],roles=scriptRoles(detail);if(roles.unresolved.length)throw Error('源剧本只提供了编号，未提供这些角色的能力：'+roles.unresolved.join('、')+'。请下载原始 JSON 核对并补齐后导入。');if(!roles.length)throw Error('剧本没有可用角色。');B().mutate(state=>{state.customRoles=[...roles];state.script='custom';state.scriptTitle=detail.name;state.draw=A.initial();if(roles.extras.length)state.globalReminders=[...(state.globalReminders||[]),{id:'script-'+Date.now(),name:detail.name+' · 附加规则',detail:JSON.stringify(roles.extras,null,2)}];E.log(state,'切换剧本：'+detail.name,'设置');});settings();return;}
       if(a==='catalog-download'){const detail=root.CLOCK_DATA.scripts[target.dataset.slug],url=URL.createObjectURL(new Blob([JSON.stringify(detail.payload,null,2)],{type:'application/json'})),anchor=document.createElement('a');anchor.href=url;anchor.download=detail.slug+'.json';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return;}
       if(a==='source-rules'){rules();return;}
     }catch(error){fail(error.message);}
   },true);
-  document.addEventListener('change',event=>{if(event.target.id==='draw-scope'){collect();bagDraft=[];renderSettings();}else if(event.target.matches('[data-simple],[data-bag]')){collect();updateCandidates();}});
+  document.addEventListener('change',event=>{
+    if(event.target.id==='draw-count'){const n=Number(event.target.value);if(!Number.isInteger(n)||n<5||n>30){fail('总人数需为 5–30 的整数。');event.target.value=settingsState.players.length;return;}collect();if(n!==settingsState.players.length){settingsState=freshSettingsGame(settingsState,n);settingsNewGame=true;const ids=new Set(settingsState.players.map(p=>p.id));settingsDraft.fixed=Object.fromEntries(Object.entries(settingsDraft.fixed).filter(([id])=>ids.has(id)));settingsDraft.newbies=settingsDraft.newbies.filter(id=>ids.has(id));bagDraft=[];}renderSettings();}
+    else if(event.target.id==='draw-count-mode'){collect();settingsDraft.counts=event.target.value==='manual'?[...(E.counts[settingsState.players.length]||[0,0,0,1])]:null;bagDraft=[];renderSettings();}
+    else if(event.target.matches('[data-draw-count]')){collect();bagDraft=[];document.querySelectorAll('[data-bag]').forEach(el=>{el.checked=false;});updateCountHint();updateCandidates();}
+    else if(event.target.id==='draw-scope'){collect();bagDraft=[];renderSettings();}
+    else if(event.target.matches('[data-simple],[data-bag]')){collect();updateCandidates();}
+  });
   function searchCatalog(event){if(event.target.id!=='catalog-search'||event.isComposing)return;catalogQuery=event.target.value;catalogPage=0;updateCatalog();}
   document.addEventListener('input',searchCatalog);
   document.addEventListener('compositionend',searchCatalog);

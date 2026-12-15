@@ -26,6 +26,7 @@ with sync_playwright() as pw:
     page.locator('[data-action=new-save]').click()
     page.locator('[data-action=draw-settings]').click()
     page.locator('#draw-scope').select_option('all')
+    page.get_by_text('固定座位与新手设置 · 10 人', exact=True).click()
     page.locator('[data-fixed=p5]').select_option('noble')
     page.locator('[data-newbie=p1]').check()
     page.locator('[data-action=draw-prepare]').click()

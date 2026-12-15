@@ -13,6 +13,7 @@ with sync_playwright() as pw:
     page.locator('[data-action=new-save]').click()
     page.locator('[data-action=draw-settings]').click()
     page.locator('#draw-scope').select_option('all')
+    page.get_by_text('固定座位与新手设置 · 10 人', exact=True).click()
     page.locator('[data-fixed=p5]').select_option('noble')
     page.locator('[data-newbie=p1]').check()
     page.locator('[data-newbie=p5]').check()
@@ -55,6 +56,8 @@ with sync_playwright() as pw:
     assert page.locator('.role-grid .role-option').count() >= 123
     page.locator('[data-action=catalog-use]').click()
     assert page.evaluate('ClockEngine.getRoles(ClockBridge.state()).filter(r=>r.edition===\'custom\').length') >= 123
+    assert page.locator('#draw-count').count() == 1
+    page.locator('[data-action=close-modal]').first.click()
     print('PASS catalog detail and apply source roles')
     page.locator('[data-action=tools]').first.click()
     page.locator('#overlay-root [data-action=source-rules]').click()

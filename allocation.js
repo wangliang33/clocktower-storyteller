@@ -4,7 +4,7 @@
   // Conservative editorial allowlist: newcomers never receive complex/evil roles.
   const simple=['washerwoman','librarian','chef','empath','soldier','slayer','ravenkeeper','noble','steward','shugenja','grandmother','chambermaid','clockmaker','artist','seamstress','investigator','monk'];
   const shuffle=a=>E.shuffle(a);
-  const initial=()=>({fixed:{},newbies:[],simplePool:[...simple],bag:[],revealed:[],usedCards:[],pending:null,assignments:{},active:false,prepared:false,scope:'script'});
+  const initial=()=>({fixed:{},newbies:[],simplePool:[...simple],counts:null,bag:[],revealed:[],usedCards:[],pending:null,assignments:{},active:false,prepared:false,scope:'script'});
   const usedCards=s=>s.draw.usedCards||s.draw.revealed.map((_,i)=>i);
   const availableCards=s=>Array.from({length:s.players.length},(_,i)=>i).filter(i=>!usedCards(s).includes(i));
   const config=s=>s.draw||initial();
@@ -13,6 +13,7 @@
   function validate(s){
     const d=s.draw;if(!d)return;
     if(!d||!d.fixed||typeof d.fixed!=='object'||!Array.isArray(d.newbies)||!Array.isArray(d.simplePool)||!Array.isArray(d.bag)||!Array.isArray(d.revealed)||!d.assignments||typeof d.assignments!=='object'||typeof d.active!=='boolean'||typeof d.prepared!=='boolean')throw Error('抽牌存档结构不正确。');
+    if(d.counts!=null&&(!Array.isArray(d.counts)||d.counts.length!==4||d.counts.some(n=>!Number.isInteger(n)||n<0||n>30)||d.counts.reduce((a,b)=>a+b,0)!==s.players.length||d.counts[3]<1))throw Error('手动配比需填写四类角色人数，合计等于总人数，且至少有一名恶魔。');
     const ids=new Set(s.players.map(p=>p.id));
     if([...Object.keys(d.fixed),...d.newbies,...d.revealed,...Object.keys(d.assignments)].some(id=>!ids.has(id)))throw Error('抽牌设置引用了不存在的座位。');
     if(d.simplePool.some(id=>!simple.includes(id)))throw Error('新手角色池包含未批准的复杂角色。');
@@ -42,13 +43,15 @@
       if(explicitBag.length!==s.players.length||new Set(explicitBag).size!==explicitBag.length)throw Error('角色袋必须每人一个角色，且不能重复。');
       if(explicitBag.some(id=>!available.has(id)))throw Error('角色袋包含当前剧本之外的角色。');
       if(fixed.some(id=>!explicitBag.includes(id)))throw Error('角色袋缺少固定座位的角色。');
+      if(d.counts&&['townsfolk','outsider','minion','demon'].some((team,i)=>explicitBag.filter(id=>available.get(id).team===team).length!==d.counts[i]))throw Error('角色袋与手动配比不一致，请调整勾选角色或修改人数。');
       bag=[...explicitBag];
     }else{
-      const base=E.counts[s.players.length];if(!base)throw Error('建议配比发牌支持 5–15 人；16–30 人请手动选择完整角色袋（角色和旅行者仍可手动布置）。');
+      const base=d.counts||E.counts[s.players.length];if(!base)throw Error('默认配比支持 5–15 人；16–30 人请填写手动配比，或手动选择含旅行者的完整角色袋。');
       const selected={};
       const pick=(team,count)=>{
         const forced=fixed.filter(id=>available.get(id).team===team);
-        if(forced.length>count)throw Error('固定角色超出 '+team+' 的配比，请调整设置或手动选角色袋。');
+        const name={townsfolk:'镇民',outsider:'外来者',minion:'爪牙',demon:'恶魔'}[team];
+        if(forced.length>count)throw Error(`固定${name}超过 ${count} 人配比，请调整设置。`);
         const rest=shuffle(roles.filter(r=>r.team===team&&!fixed.includes(r.id)).map(r=>r.id));
         if(team==='townsfolk'){
           const need=d.newbies.filter(pid=>!d.fixed[pid]).length;
@@ -57,12 +60,14 @@
           selected[team]=[...forced,...easy.slice(0,need)];
           selected[team].push(...shuffle(rest.filter(id=>!selected[team].includes(id))).slice(0,count-selected[team].length));
         }else selected[team]=[...forced,...rest.slice(0,count-forced.length)];
-        if(selected[team].length!==count)throw Error('剧本角色数量不足，请更换剧本或手动选角色袋。');
+        if(selected[team].length!==count)throw Error(`本剧本${name}不足：需要 ${count} 个，只有 ${roles.filter(r=>r.team===team).length} 个，请调整人数或角色来源。`);
       };
       pick('minion',base[2]);pick('demon',base[3]);const c=[...base];
-      if(selected.minion.some(id=>identity(available.get(id))==='baron')){c[0]-=2;c[1]+=2;}
-      if(selected.demon.some(id=>identity(available.get(id))==='fanggu')){c[0]--;c[1]++;}
-      if(selected.demon.some(id=>identity(available.get(id))==='vigormortis')&&c[1]>0){c[0]++;c[1]--;}
+      if(!d.counts){
+        if(selected.minion.some(id=>identity(available.get(id))==='baron')){c[0]-=2;c[1]+=2;}
+        if(selected.demon.some(id=>identity(available.get(id))==='fanggu')){c[0]--;c[1]++;}
+        if(selected.demon.some(id=>identity(available.get(id))==='vigormortis')&&c[1]>0){c[0]++;c[1]--;}
+      }
       pick('townsfolk',c[0]);pick('outsider',c[1]);bag=Object.values(selected).flat();
     }
     let remaining=shuffle(bag.filter(id=>!fixed.includes(id)));

@@ -192,7 +192,7 @@
     if(a==='next'){nextPhase();return;}
     if(a==='phase-day'||a==='phase-night'){const want=a==='phase-day'?'day':'night';if(state.phase===want)return;if(state.phase==='setup'&&want==='day'){confirm('从布置直接进入白天','通常应先处理第一夜。确认线下已处理后，可进入第一天。',()=>{mutate(s=>{s.phase='day';s.round=1;E.log(s,'直接进入第 1 天','流程','说书人确认首夜已在线下处理');});goTab('votes');});}else nextPhase();return;}
     if(a==='library'){openModal('library');return;}
-    if(a==='script-change'){const script=$('#library-script').value;mutate(s=>{s.script=script==='wa'?'custom':script;s.scriptTitle=script==='wa'?'瓦釜雷鸣':'';if(script==='wa')s.customRoles=waGame().customRoles;s.draw=window.ClockAllocation.initial();E.log(s,'切换剧本：'+scripts[script],'流程');});closeModal();return;}
+    if(a==='script-change'){const script=$('#library-script').value;mutate(s=>{s.script=script==='wa'?'custom':script;s.scriptTitle=script==='wa'?'瓦釜雷鸣':'';if(script==='wa')s.customRoles=waGame().customRoles;s.draw=window.ClockAllocation.initial();E.log(s,'切换剧本：'+scripts[script],'流程');});closeModal();window.ClockDraw.settings();return;}
     if(a==='bluffs-cue'){if(state.bluffs.length!==3)throw Error('请先准备三个恶魔伪装。');showCue('你的三个伪装角色：'+state.bluffs.map(id=>r(id)?.name||id).join('、'));return;}if(a==='bluffs-regenerate'){mutate(s=>window.ClockEffects.prepareBluffs(s,true),'已重新准备恶魔伪装');openRoles('bluffs');return;}if(a==='assign'||a==='role-library'||a==='shown'||a==='bluffs'){openRoles(a==='shown'?'shown':a==='bluffs'?'bluffs':a==='role-library'?'browse':'assign');return;}
     if(a==='role-detail'){openModal('detail',{id});return;}
     if(a==='role-team'){if($('#role-reason'))ui.modal.reason=$('#role-reason').value;ui.roleTeam=target.dataset.team;drawModal();return;}

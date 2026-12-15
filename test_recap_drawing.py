@@ -23,7 +23,7 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(headless=True);page=browser.new_page(viewport={'width':1366,'height':900});page.set_default_timeout(10000);errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)));page.goto(URL)
     page.locator('[data-action=new]').click();page.locator('#new-title').fill('抽牌演示复盘');page.locator('#new-script').select_option('tb');page.locator('[data-action=new-save]').click()
-    page.locator('[data-action=draw-settings]').click();page.locator('#draw-scope').select_option('all');page.locator('[data-fixed=p5]').select_option('noble');page.locator('[data-newbie=p1]').check();page.locator('[data-newbie=p7]').check();page.locator('[data-action=draw-prepare]').click()
+    page.locator('[data-action=draw-settings]').click();page.locator('#draw-scope').select_option('all');page.get_by_text('固定座位与新手设置 · 10 人',exact=True).click();page.locator('[data-fixed=p5]').select_option('noble');page.locator('[data-newbie=p1]').check();page.locator('[data-newbie=p7]').check();page.locator('[data-action=draw-prepare]').click()
     assert page.locator('[data-action=draw-redraw]').inner_text()=='重新洗牌'
     page.locator('[data-action=draw-start]').click();page.locator('[data-action=draw-seat][data-id=p2]').click()
     assert page.locator('[data-action=draw-card]').count()==10

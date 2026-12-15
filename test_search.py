@@ -51,6 +51,8 @@ with sync_playwright() as pw:
         page.locator('[data-action=catalog-use]').click()
         assert page.evaluate('ClockBridge.state().customRoles.length') == count
         assert text in page.evaluate('ClockBridge.state().scriptTitle')
+        assert page.locator('#draw-count').count() == 1
+        page.locator('[data-action=close-modal]').first.click()
         catalog()
     page.locator('#catalog-search').fill('无此剧本xyz')
     assert '找到 0 项' in page.locator('#catalog-count').inner_text()

@@ -22,6 +22,7 @@
   const alive = s => s.players.filter(p=>p.alive && role(s,p.role)?.team!=='traveler').length;
   const expected = s => {
     const n=s.players.filter(p=>role(s,p.role)?.team!=='traveler').length;
+    if(s.draw?.prepared&&Array.isArray(s.draw.counts)&&s.draw.counts.length===4&&s.draw.counts.every(x=>Number.isInteger(x)&&x>=0)&&s.draw.counts.reduce((a,b)=>a+b,0)===n)return [...s.draw.counts];
     const c=[...(counts[n]||[])];
     if(!c.length)return null;
     const hasRole=id=>s.players.some(p=>(root.ClockEffects?.rid(s,p)||p.role)===id);
