@@ -1,0 +1,57 @@
+(function(){
+  'use strict';
+  const B=()=>window.ClockBridge,A=window.ClockAdvisor;
+  let connection=null,connecting=null,revision='',lastSnapshot='',requestSequence=0,pending=false,config=null,modelAdvice=null,error='',mode='assessment',poll=null;
+  const esc=x=>B().esc(x),btn=(a,t,attrs='')=>`<button type="button" data-action="advisor-${a}" ${attrs}>${t}</button>`;
+  async function connect(){if(connection)return connection;if(connecting)return connecting;if(!/^https?:$/.test(location.protocol))throw Error('离线文件可直接评分；模型与 TRAE 请双击启动脚本后使用。');connecting=fetch('/api/bootstrap',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error('请通过一键启动脚本打开模型功能。');const v=await r.json();if(!v.token)throw Error('当前预览没有模型服务，请通过启动脚本打开。');connection=v;return v;}).finally(()=>connecting=null);return connecting;}
+  async function api(route,body){const c=await connect();const r=await fetch('/api/'+route,{method:body?'POST':'GET',headers:{'x-clock-token':c.token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store'});let v;try{v=await r.json();}catch{throw Error('本机服务返回异常，请重新启动。');}if(!r.ok)throw Error(v.error||'请求失败');return v;}
+  let syncQueue=Promise.resolve();
+  function sync(){syncQueue=syncQueue.catch(()=>{}).then(()=>syncNow());return syncQueue;}
+  async function syncNow(){
+    const s=B().state();if(B().ui().public||s.draw?.active)return;
+    const snapshot=A.snapshot(s),str=JSON.stringify(snapshot);if(str===lastSnapshot&&revision)return revision;
+    const seq=++requestSequence;const v=await api('snapshot',snapshot);if(seq!==requestSequence)return revision;revision=v.revision;lastSnapshot=str;modelAdvice=null;return revision;
+  }
+  function render(){
+    if(!B()||B().ui().public||B().state().draw?.active)return;
+    const header=document.querySelector('.header-actions');if(header&&!header.querySelector('[data-action=advisor-open]')){const b=document.createElement('button');b.type='button';b.dataset.action='advisor-open';b.textContent='局势顾问';header.insertBefore(b,header.firstChild);}
+    if(B().ui().tab!=='advisor')return;
+    const panel=document.querySelector('#panel');if(!panel)return;
+    const s=B().state(),r=A.assess(s);
+    panel.innerHTML=`<div class="advisor"><div class="panel-heading"><h2>说书人 · 局势顾问</h2></div><div class="advisor-nav">${btn('assessment','局势与评分',mode==='assessment'?'aria-pressed="true"':'')}${btn('settings','模型 / TRAE',mode==='settings'?'aria-pressed="true"':'')}</div>${error?`<p class="advisor-error" role="alert">${esc(error)}</p>`:''}${mode==='settings'?settings():assessment(r)}</div>`;
+    if(mode==='assessment'){const table=panel.querySelectorAll('.advisor-table table')[1];const th=document.createElement('th');th.textContent='局势';table.querySelector('thead tr').append(th);table.querySelectorAll('tbody tr').forEach((tr,i)=>{const d=r.daily[i];if(!d)return;const td=document.createElement('td');td.textContent=d.round===r.round?r.label+' '+r.index:d.trend?d.trend.label+' '+d.trend.index:'旧局无快照';tr.append(td);});}
+    if(!poll&&connection)poll=setInterval(async()=>{if(B().ui().public||B().ui().tab!=='advisor'||pending)return;try{await sync();const v=await api('advice');if(v.advice?.revision===revision&&JSON.stringify(v.advice)!==JSON.stringify(modelAdvice)){modelAdvice=v.advice;render();}}catch{}},2500);
+  }
+  function assessment(r){
+    const team=t=>t==='evil'?'邪恶':'善良';
+    return `<div class="advisor-verdict"><strong>${esc(r.label)}</strong><span>善良局势指数 ${r.index} / 100</span></div><p class="tiny muted">可校准的经验评分，不是胜率。只给建议，不自动修改对局。</p><dl class="advisor-factors">${Object.entries(r.parts).map(([k,v])=>`<div><dt>${{capacity:'有效能力',execution:'处决方向',information:'技能记录',pressure:'终局压力'}[k]}</dt><dd>${v>0?'+':''}${v}</dd></div>`).join('')}</dl><h3>本轮建议</h3><ol class="advisor-suggestions">${r.suggestions.map(t=>`<li>${esc(t)}</li>`).join('')}</ol><div class="advisor-actions">${btn('generate',pending?'正在分析…':'生成模型建议',pending?'disabled':'')}${btn('refresh','读取 TRAE 建议')}${btn('copy','复制匿名本局')}</div><p class="tiny muted">生成时向你配置的模型发送座位、真实角色、投票和技能记录；不发送姓名、私人笔记或 API Key 到本局数据。可在下方先检查快照。</p>${modelAdvice?`<h3>模型建议 · ${esc(modelAdvice.source)}</h3><p class="tiny muted">模型可能出错，请核对角色规则后自行裁定。</p><pre class="advisor-response">${esc(modelAdvice.text)}</pre>`:''}<h3>每位玩家的原始角色</h3><p class="tiny muted">0–10 分；原始角色在首次入夜锁定，当前有效分随死亡、失效与能力消耗变化。</p><div class="advisor-table"><table><thead><tr><th>座位 / 阵营</th><th>原始 → 当前</th><th>开局 / 当前</th><th>技能记录</th></tr></thead><tbody>${r.rows.map(p=>`<tr><td>${p.seat}号<br>${team(p.team)} · ${p.alive?'活':'死'}</td><td>${esc(p.originalRole)}${p.originalRole!==p.currentRole?`<br>→ ${esc(p.currentRole)}`:''}${p.abilityRole!==p.currentRole?`<br>能力：${esc(p.abilityRole)}`:''}<small>${esc(p.baseReason)} · ${esc(p.confidence)}可信度</small></td><td>${p.originalScore} / ${p.score}${p.impaired?'<br>失效':''}</td><td>${p.effective}次记录<br>${p.blocked}次失效</td></tr>`).join('')}</tbody></table></div><h3>每日投票与出局</h3><div class="advisor-table"><table><thead><tr><th>日</th><th>提名 / 票数</th><th>处决 / 死亡</th><th>技能记录</th></tr></thead><tbody>${r.daily.map(d=>`<tr><td>${d.round}</td><td>${d.votes.map(v=>`${r.rows.find(p=>p.id===v.from)?.seat||'?'}→${r.rows.find(p=>p.id===v.to)?.seat||'?'}号 ${v.count}票`).join('<br>')||'无'}</td><td>${d.executions.length}次处决<br>${d.deaths}次死亡</td><td>${d.actions.reduce((n,a)=>n+a.effective,0)}次记录</td></tr>`).join('')||'<tr><td colspan="4">开始首夜后显示每日记录。</td></tr>'}</tbody></table></div><details><summary>评分依据与校准</summary><p class="tiny">50 为中点，加权相加四项：双方有效能力均值差 ×2（±18）；处决善良 −7、爪牙 +8、恶魔 +16（累计 ±24）；善良信息与邪恶技能记录数差 ×2（每人最多3次，±14）；存活 ≤5 人 −10、≤3 人 −18。当前能力：死亡归零（保留能力除外）、失效乘0.15、一次能力用完乘0.25。所有记录只代表发动，不能证明收益。</p><form id="advisor-calibration"><div class="advisor-weight-grid">${Object.entries(r.weights).map(([k,v])=>`<label>${{capacity:'能力权重',execution:'处决权重',information:'记录权重',pressure:'终局权重'}[k]}<input data-advisor-weight="${k}" type="number" min="0" max="2" step="0.1" value="${v}"></label>`).join('')}</div>${r.rows.filter((p,i,all)=>all.findIndex(x=>x.originalRoleId===p.originalRoleId)===i).map(p=>`<label class="advisor-score-edit">${esc(p.originalRole)}<input type="number" min="0" max="10" step="0.5" data-advisor-score="${esc(p.originalRoleId)}" value="${p.originalScore}"></label>`).join('')}${btn('calibrate','保存本局校准')}${btn('reset','恢复默认评分')}</form></details><details><summary>限制与匿名快照</summary><ul>${r.limitations.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><pre class="advisor-response">${esc(JSON.stringify(A.snapshot(B().state()),null,2))}</pre></details>`;
+  }
+  function settings(){
+    const provider=config?.provider||'deepseek',presets=config?.presets||{doubao:{label:'豆包 · 火山方舟',endpoint:'https://ark.cn-beijing.volces.com/api/v3',model:''},deepseek:{label:'DeepSeek',endpoint:'https://api.deepseek.com',model:'deepseek-flash'},openai:{label:'GPT · OpenAI',endpoint:'https://api.openai.com/v1',model:''},custom:{label:'兼容接口 / 本地模型',endpoint:'http://127.0.0.1:11434/v1',model:''}},p=config?.profiles?.[provider]||presets[provider];
+    return `<h3>自己的模型</h3><p class="tiny muted">需要本机启动服务。API Key 仅保存于本机 .local/models.json，不写入浏览器存档、源码包或 GitHub。不同提供方的配置分别保留。</p><form id="advisor-model-form" class="stack"><label class="field">提供方<select id="advisor-provider">${Object.entries(presets).map(([k,v])=>`<option value="${k}" ${k===provider?'selected':''}>${esc(v.label)}</option>`).join('')}</select></label><label class="field">接口基础地址<input id="advisor-endpoint" type="url" value="${esc(p.endpoint)}" placeholder="https://api.example.com/v1"></label><label class="field">模型 ID / 豆包推理接入点 ID<input id="advisor-model" value="${esc(p.model)}" placeholder="从自己的模型控制台复制"></label><label class="field">API Key<input id="advisor-key" type="password" autocomplete="off" placeholder="${p.hasKey?'已保存；留空保留原 Key':'本地模型可留空'}"></label><label><input type="checkbox" id="advisor-clear-key"> 删除已保存 Key</label><div class="advisor-actions">${btn('save-model','保存配置')}${btn('test','测试已保存配置',pending?'disabled':'')}</div></form><h3>连接当前 TRAE</h3><p>点击下面按钮复制适用于这台电脑的 MCP 配置，在 TRAE 的 MCP 设置中添加。先启动本工具并打开对局，再让 TRAE 读取本局和回写建议。</p>${btn('mcp','复制 TRAE MCP 配置')}<pre class="advisor-response">读取 clocktower-storyteller 的 read_game 和 assess_game，结合本剧本角色规则分析当前优势/劣势，给三条合法的平衡建议，并用最新 revision 调用 write_advice 写回网页。</pre><p class="tiny muted">TRAE 使用自己的智能体和模型能力；TRAE 订阅与豆包、DeepSeek、OpenAI 的 API Key 分别配置。离线 HTML 可评分，MCP 和模型代理通过启动脚本使用。</p>`;
+  }
+  async function copy(text){try{await navigator.clipboard.writeText(text);B().toast('已复制');}catch{const el=document.createElement('textarea');el.value=text;document.body.append(el);el.select();const ok=document.execCommand('copy');el.remove();if(!ok)throw Error('复制失败，请从快照区域手动复制。');B().toast('已复制');}}
+  document.addEventListener('click',async event=>{
+    const target=event.target.closest('[data-action^="advisor-"]');if(!target)return;event.preventDefault();
+    const action=target.dataset.action.slice(8);if(B().ui().public)return;
+    error='';
+    try{
+      if(action==='open'){B().ui().tab='advisor';B().ui().mobileView='panel';mode='assessment';B().render();render();sync().catch(()=>{});return;}
+      if(action==='assessment'){mode='assessment';render();return;}
+      if(action==='settings'){mode='settings';render();config=await api('config');render();return;}
+      if(action==='copy'){await copy(JSON.stringify(A.snapshot(B().state()),null,2));return;}
+      if(action==='mcp'){await copy(JSON.stringify(await api('mcp-config'),null,2));return;}
+      if(action==='calibrate'){const weights={},roleScores={};document.querySelectorAll('[data-advisor-weight]').forEach(el=>{const n=Number(el.value);if(!Number.isFinite(n)||n<0||n>2)throw Error('权重需在 0–2');weights[el.dataset.advisorWeight]=n;});document.querySelectorAll('[data-advisor-score]').forEach(el=>{const n=Number(el.value);if(!Number.isFinite(n)||n<0||n>10)throw Error('角色评分需在 0–10');roleScores[el.dataset.advisorScore]=n;});B().mutate(s=>{s.advisor||={};s.advisor.weights=weights;s.advisor.roleScores=roleScores;});render();return;}
+      if(action==='reset'){B().mutate(s=>{s.advisor||={};delete s.advisor.weights;delete s.advisor.roleScores;});render();return;}
+      if(action==='save-model'){config=await api('config',{provider:document.querySelector('#advisor-provider').value,endpoint:document.querySelector('#advisor-endpoint').value,model:document.querySelector('#advisor-model').value,apiKey:document.querySelector('#advisor-key').value,clearKey:document.querySelector('#advisor-clear-key').checked});B().toast('配置仅保存到本机');render();return;}
+      if(pending)return;
+      if(action==='test'){pending=true;render();const result=await api('test',{});B().toast('连接成功：'+result.model);return;}
+      if(action==='generate'){pending=true;const rev=await sync();render();const result=await api('generate',{revision:rev});if(rev===revision)modelAdvice=result.advice;return;}
+      if(action==='refresh'){await sync();const v=await api('advice');modelAdvice=v.advice;B().toast(v.advice?'已读取建议':'TRAE 尚未回写本局建议');render();return;}
+    }catch(e){error=e.message;}finally{pending=false;render();}
+  });
+  document.addEventListener('change',event=>{if(event.target.id==='advisor-provider'){config||={profiles:{}};config.provider=event.target.value;render();}});
+  document.addEventListener('submit',event=>{if(event.target.id?.startsWith('advisor-'))event.preventDefault();});
+  window.ClockAdvisorUI={render,sync:()=>sync().catch(()=>{}),reset:()=>{lastSnapshot='';revision='';modelAdvice=null;}};
+  render();
+})();

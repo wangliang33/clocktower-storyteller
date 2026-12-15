@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInThisContext } from 'node:vm';
+globalThis.window=globalThis;
+for(const f of ['roles.js','translations.js','engine.js'])runInThisContext(readFileSync(new URL(f,import.meta.url),'utf8'));
+const E=ClockEngine;
+let total=0;
+function test(name,fn){fn();total++;console.log('PASS '+name);}
+function game(n=10){const s=E.create(n);s.phase='day';s.round=1;return s;}
+test('三个基础剧本拥有完整非旅行者角色',()=>{const s=game();for(const [ed,n] of [['tb',22],['bmr',25],['snv',25]])assert.equal(E.getRoles(s).filter(r=>r.edition===ed&&r.team!=='traveler').length,n);});
+test('首夜包含邪恶信息，其他夜不重复',()=>{const s=game(7);s.phase='night';E.assign(s,'p1','poisoner');assert.deepEqual(E.night(s).slice(0,3).map(x=>x.name),['爪牙互认','恶魔信息','投毒者']);s.round=2;assert.equal(E.night(s).some(x=>x.key==='demon-info'),false);});
+test('5、6人局不自动提供爪牙和恶魔信息',()=>{const s=game(6);s.phase='night';assert.equal(E.night(s).length,0);});
+test('酒鬼按认知角色行动并标记异常',()=>{const s=game();s.phase='night';E.assign(s,'p1','drunk');E.assign(s,'p1','empath','认知身份',true);const item=E.night(s).find(x=>x.pid==='p1');assert.equal(item.name,'共情者');assert.equal(item.drunk,true);assert.equal(s.players[0].role,'drunk');});
+test('死亡常规玩家不唤醒，保留能力可以唤醒',()=>{const s=game();s.phase='night';s.round=2;E.assign(s,'p1','poisoner');E.death(s,'p1');assert.equal(E.night(s).some(x=>x.pid==='p1'),false);s.players[0].retained=true;assert.equal(E.night(s).some(x=>x.pid==='p1'),true);});
+test('守鸦人只在当夜死亡后进入夜序',()=>{const s=game();s.phase='night';s.round=2;E.assign(s,'p1','ravenkeeper');E.death(s,'p1');assert.equal(E.night(s).some(x=>x.pid==='p1'),true);s.round=3;assert.equal(E.night(s).some(x=>x.pid==='p1'),false);});
+test('角色变化保存前后身份及当前夜晚',()=>{const s=game();s.phase='night';s.round=2;E.assign(s,'p1','imp');E.assign(s,'p1','monk','麻脸巫婆');assert.equal(s.history[0].text,'1 号玩家：小恶魔 → 僧侣');assert.equal(s.history[0].detail,'麻脸巫婆');assert.equal(s.history[0].phase,'第 2 夜');assert.equal(E.night(s).find(x=>x.pid==='p1').name,'僧侣');});
+test('中毒跨越白天，于下次入夜清除',()=>{const s=game();s.phase='night';E.status(s,'p1','中毒','p2','next-night');E.next(s);assert.equal(s.players[0].statuses.length,1);E.next(s);assert.equal(s.players[0].statuses.length,0);});
+test('保护在天亮时清除',()=>{const s=game();s.phase='night';E.status(s,'p1','僧侣保护','p2','next-day');E.next(s);assert.equal(s.players[0].statuses.length,0);});
+test('男爵调整基础配比',()=>{const s=game();E.assign(s,'p1','baron');assert.deepEqual(E.expected(s),[5,2,2,1]);});
+test('亡者投票只在结算后消耗，不能重复使用',()=>{const s=game();E.death(s,'p10');E.nominate(s,'p1','p2');E.toggleVote(s,'p10');assert.equal(s.players[9].ghost,true);E.finalize(s);assert.equal(s.players[9].ghost,false);E.nominate(s,'p3','p4');assert.throws(()=>E.toggleVote(s,'p10'));});
+test('多数门槛按存活非旅行者计算',()=>{const s=game();E.death(s,'p10');E.nominate(s,'p1','p2');assert.equal(s.vote.threshold,5);});
+test('平票清空处决台，更高票数重新建立',()=>{const s=game();const nom=(a,b,count)=>{E.nominate(s,a,b);s.players.slice(0,count).forEach(p=>E.toggleVote(s,p.id));E.finalize(s);};nom('p1','p2',5);assert.equal(s.block.id,'p2');nom('p3','p4',5);assert.equal(s.block.tied,true);assert.equal(s.block.id,'');nom('p5','p6',6);assert.equal(s.block.id,'p6');});
+test('今日重复提名与重复被提名受到限制',()=>{const s=game();E.nominate(s,'p1','p2');E.finalize(s);assert.throws(()=>E.nominate(s,'p1','p3'));assert.throws(()=>E.nominate(s,'p3','p2'));});
+test('死亡玩家不能提名',()=>{const s=game();E.death(s,'p1');assert.throws(()=>E.nominate(s,'p1','p2'));});
+test('特殊票权参与结算',()=>{const s=game();E.nominate(s,'p1','p2');E.toggleVote(s,'p1');E.toggleVote(s,'p3');s.vote.weights.p1=3;s.vote.weights.p3=-1;E.finalize(s);assert.equal(s.nominations[0].count,2);});
+test('处决但未死亡保留存活状态，并结束当天普通处决',()=>{const s=game();E.nominate(s,'p1','p2');s.players.slice(0,5).forEach(p=>E.toggleVote(s,p.id));E.finalize(s);E.execute(s,false);assert.equal(s.players[1].alive,true);assert.equal(s.executed,'p2');assert.throws(()=>E.nominate(s,'p3','p4'));});
+test('行动完成防止重复提交并保存目标信息',()=>{const s=game();s.phase='night';E.complete(s,'minion-info',['p2'],'认知完成');assert.throws(()=>E.complete(s,'minion-info'));assert.equal(s.nightRecords[0].targets[0],'p2');});
+test('存档往返保留角色、笔记、投票与历史',()=>{const s=game();E.assign(s,'p1','imp');s.players[0].note='长笔记\n第二行';const restored=E.validate(JSON.parse(JSON.stringify(s)));assert.deepEqual(restored,s);});
+test('坏存档、重复玩家和无效投票引用被拒绝',()=>{assert.throws(()=>E.validate({}));const s=game();s.players[1].id='p1';assert.throws(()=>E.validate(s));const t=game();t.vote={from:'missing',to:'p2',voters:[]};assert.throws(()=>E.validate(t));});
+test('自定义剧本覆盖相同 ID 且角色库无重复',()=>{const s=game();s.customRoles.push({...E.role(s,'imp'),edition:'custom'});s.script='custom';assert.equal(E.role(s,'imp').edition,'custom');assert.equal(E.getRoles(s).filter(r=>r.id==='imp').length,1);});
+test('实体暗流间谍夜序覆盖在投毒者和僧侣之后',()=>{const s=game();s.phase='night';E.assign(s,'p1','spy');E.assign(s,'p2','poisoner');E.assign(s,'p3','monk');s.orderOverrides={spy:{firstNight:17.5,otherNight:12.5}};const first=E.night(s).filter(x=>x.pid);assert.deepEqual(first.map(x=>x.name),['投毒者','间谍']);s.round=2;assert.deepEqual(E.night(s).filter(x=>x.pid).map(x=>x.name),['投毒者','僧侣','间谍']);});
+test('角色变化通过玩家 ID 保持关联',()=>{const s=game();E.assign(s,'p1','imp');s.players[0].name='新名字';assert.equal(s.history[0].playerId,'p1');});
+console.log(`${total} meaningful rules and persistence tests passed.`);

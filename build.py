@@ -1,0 +1,43 @@
+"""Create the portable offline edition and its corresponding source archive."""
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+import re
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+html = (HERE / 'index.html').read_text()
+css = (HERE / 'styles.css').read_text().replace('@charset "UTF-8";', '')
+html = re.sub(r'<link rel="stylesheet" href="styles\.css(?:\?[^"\s]*)?">', lambda match: '<style>\n' + css + '\n</style>', html)
+html = html.replace('<link rel="stylesheet" href="drawing.css">', '<style>' + (HERE / 'drawing.css').read_text() + '</style>')
+html = re.sub(r'<link rel="stylesheet" href="effects\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'effects.css').read_text() + '</style>', html)
+html = re.sub(r'<link rel="stylesheet" href="flows\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'flows.css').read_text() + '</style>', html)
+html = html.replace('<link rel="stylesheet" href="advisor.css">', '<style>' + (HERE / 'advisor.css').read_text() + '</style>')
+for name in ['roles.js', 'translations.js', 'source-data.js', 'engine.js', 'effects.js', 'flows.js', 'allocation.js', 'drawing.js', 'effects-ui.js', 'flows-ui.js', 'advisor.js', 'app.js', 'advisor-ui.js']:
+    code = (HERE / name).read_text().replace('</script', '<\\/script')
+    if name == 'source-data.js':
+        # JSON may contain complete HTML examples. Escape '<' to avoid HTML
+        # tokenizer states and accidental matches while building this document.
+        code = code.replace('<', '\\u003c')
+    html = re.sub(r'<script src="' + re.escape(name) + r'(?:\?[^"\s]*)?"></script>', lambda match: '<script>\n' + code + '\n</script>', html)
+license_text = (HERE / 'LICENSE').read_text()
+head, tail = html.rsplit('</body>', 1)
+html = head + '<script type="text/plain" id="source-license">\n' + license_text + '\n</script>\n</body>' + tail
+html = html.replace('<!doctype html>', '<!doctype html>\n<!-- GPL-3.0 code; reference data/assets from ran.dogyupi.com and apiran.dogyupi.com, rights retained by their authors. Corresponding source supplied in clocktower-v1.zip. -->')
+offline = ROOT / '钟楼说书人-离线版.html'
+offline.write_text(html)
+archive = ROOT / 'clocktower-v1.zip'
+with ZipFile(archive, 'w', ZIP_DEFLATED) as package:
+    for name in ['index.html','styles.css','drawing.css','effects.css','flows.css','roles.js','translations.js','source-data.js','engine.js','effects.js','flows.js','allocation.js','drawing.js','effects-ui.js','flows-ui.js','app.js','sync_data.py','LICENSE','README.md','tests.mjs','allocation-tests.mjs','effects-tests.mjs','test_effects.py','test_browser.py','test_drawing.py','test_portable.py','build.py']:
+        package.write(HERE / name, 'clocktower/' + name)
+    for name in ['preparation-tests.mjs','test_preparations.py','bluffs-tests.mjs','test_bluffs.py']:
+        package.write(HERE / name, 'clocktower/' + name)
+    for name in ['advisor.js','advisor-ui.js','advisor.css','server.mjs','mcp.mjs','package.json','start.command','start.sh','start.bat','install-node.sh','install-node.ps1','advisor-tests.mjs','test_advisor.py','THIRD_PARTY_NOTICES.md','.gitignore']:
+        package.write(HERE / name, 'clocktower/' + name)
+    for path in (HERE / 'data').rglob('*'):
+        if path.is_file():
+            package.write(path, 'clocktower/' + str(path.relative_to(HERE)))
+    for path in (HERE / '.github').rglob('*.yml'):
+        package.write(path, 'clocktower/' + str(path.relative_to(HERE)))
+    package.write(offline, offline.name)
+print(f'Offline edition: {offline} ({offline.stat().st_size:,} bytes)')
+print(f'Corresponding source: {archive} ({archive.stat().st_size:,} bytes)')

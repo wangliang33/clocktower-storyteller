@@ -1,0 +1,135 @@
+(function(root){
+  'use strict';
+  const E=root.ClockEngine,A=root.ClockAllocation,$=s=>document.querySelector(s),B=()=>root.ClockBridge;
+  let currentSeat='',picked=null,settingsDraft=null,bagDraft=[],catalogQuery='',catalogPage=0,privateReturn=false,scriptIndex=null;
+  const esc=x=>B().esc(x),btn=(a,t,attr='',cls='')=>`<button type="button" data-action="${a}" class="${cls}" ${attr}>${t}</button>`;
+  const title=x=>`${esc(x.name)} · ${esc(x.id)}`;
+  function show(title,body,footer='',wide=true){B().closeModal();$('#overlay-root').innerHTML=B().modal(title,body,footer,wide);$('#overlay-root button, #overlay-root input')?.focus();}
+  function fail(text){const el=$('#modal-error');if(el)el.textContent=text;else B().toast(text);}
+  function rolesFor(s,d){return E.getRoles(s).filter(r=>(d.scope==='all'||E.inScript(s,r))&&['townsfolk','outsider','minion','demon','traveler'].includes(r.team));}
+  function settings(){
+    const s=B().state();settingsDraft=E.copy(A.config(s));bagDraft=[...settingsDraft.bag];renderSettings();
+  }
+  function renderSettings(){
+    const s=B().state(),d=settingsDraft,roles=rolesFor(s,d),simple=A.simple.map(id=>E.role(s,id)).filter(Boolean);
+    show('线下抽牌 · 说书人设置',`<div class="draw-intro"><span class="eyebrow">先准备，再把设备交给玩家</span><h3>指定身份不受选牌位置影响</h3><p>例如锁定 5 号为贵族：5 号点任何牌都是贵族。其他座位随机；新手只会得到下方简单镇民。每个角色仅分配一次。</p></div><div class="draw-toolbar gap"><label class="field">角色来源<select id="draw-scope"><option value="script" ${d.scope!=='all'?'selected':''}>当前剧本 · ${esc(B().scriptName())}</option><option value="all" ${d.scope==='all'?'selected':''}>跨剧本角色池（说书人自行核对平衡）</option></select></label><p class="tiny muted">需要在暗流局加入贵族等角色，可选跨剧本角色池。固定角色也必须存在于角色袋中。</p></div><div class="seat-settings gap">${s.players.map((p,i)=>`<div class="seat-setting"><div><strong>${i+1} 号 · ${esc(p.name)}</strong><label class="newbie-toggle"><input type="checkbox" data-newbie="${esc(p.id)}" ${d.newbies.includes(p.id)?'checked':''}> 新手座位</label></div><label class="field">固定身份<select data-fixed="${esc(p.id)}"><option value="">随机分配</option>${roles.map(r=>`<option value="${esc(r.id)}" ${d.fixed[p.id]===r.id?'selected':''}>${title(r)}</option>`).join('')}</select></label></div>`).join('')}</div><details class="gap"><summary>新手简单角色池 · 已选 ${d.simplePool.length} 个</summary><p class="tiny muted gap">保守白名单，只含能力容易解释的善良镇民。不会分配恶魔、爪牙、酒鬼、疯子、失忆者等。可取消不适合本桌的角色。</p><div class="simple-pool gap">${simple.map(r=>`<label><input type="checkbox" data-simple="${esc(r.id)}" ${d.simplePool.includes(r.id)?'checked':''}><span>${esc(r.name)}</span><small>${esc(r.ability)}</small></label>`).join('')}</div></details><details class="gap"><summary>手动角色袋 · ${bagDraft.length} / ${s.players.length}（可选）</summary><p class="tiny muted gap">留空则按建议配比生成。手动选袋需每人一个不同角色；16–30 人必须手动选袋。旅行者阵营请随后手动确认。</p><div class="row gap">${btn('draw-bag-clear','清空角色袋','','small')}</div><div class="bag-pool gap">${roles.map(r=>`<label><input type="checkbox" data-bag="${esc(r.id)}" ${bagDraft.includes(r.id)?'checked':''}>${esc(r.name)}</label>`).join('')}</div></details><div class="callout gap">重新准备会清空本轮确认记录和当前身份；姓名、笔记与生死保留。只允许在布置阶段重新发牌。教父、气球驾驶员等角色的额外设置调整，请用手动角色袋确认。</div>`,btn('close-modal','取消')+btn('draw-prepare','保存设置并准备角色袋','','primary'));
+    $('#overlay-root .draw-intro')?.insertAdjacentHTML('beforeend','<div class="newbie-candidates"></div>');updateCandidates();
+  }
+  function updateCandidates(){
+    if(!settingsDraft||!$('.newbie-candidates'))return;const s=B().state(),d=settingsDraft,eligible=[...new Set(rolesFor(s,d).filter(r=>A.safe(s,r.id,d)&&(!bagDraft.length||bagDraft.includes(r.id))).map(r=>r.name))];
+    $('.newbie-candidates').innerHTML=`<strong>本桌新手可能抽到 · ${eligible.length} 种</strong><p>${esc(eligible.join('、')||'当前没有可用角色；请调整下方简单角色池、角色来源或手动角色袋。')}</p><small>从当前剧本与勾选白名单的交集中随机选；手动角色袋还会进一步限制。固定身份优先，新手不会抽到邪恶角色或外来者。</small>`;
+    const summary=$('.simple-pool')?.closest('details')?.querySelector('summary');if(summary)summary.textContent=`新手简单角色池 · 已选 ${d.simplePool.length} · 本桌可用 ${eligible.length}`;
+  }
+  function collect(){
+    const d=settingsDraft;if(!d)return;
+    d.fixed={};document.querySelectorAll('[data-fixed]').forEach(el=>{if(el.value)d.fixed[el.dataset.fixed]=el.value;});
+    d.newbies=[...document.querySelectorAll('[data-newbie]:checked')].map(el=>el.dataset.newbie);
+    d.simplePool=[...document.querySelectorAll('[data-simple]:checked')].map(el=>el.dataset.simple);
+    bagDraft=[...document.querySelectorAll('[data-bag]:checked')].map(el=>el.dataset.bag);
+    d.scope=$('#draw-scope').value;
+  }
+  function prepared(){
+    const s=B().state(),d=s.draw;
+    show('角色袋已就绪',`<div class="draw-intro"><span class="eyebrow">说书人私密预览</span><h3>按座位发牌，身份已经锁定</h3><p>牌面不包含其他玩家身份。确认后可把设备传给下一位；未确认退出会保持原结果。</p></div><div class="allocation-preview gap">${s.players.map((p,i)=>`<div><span>${i+1} 号 · ${esc(p.name)} ${d.newbies.includes(p.id)?'<small>新手</small>':''}</span><strong>${esc(E.role(s,d.assignments[p.id])?.name)} ${d.fixed[p.id]?'· 固定':''}</strong><small>${d.revealed.includes(p.id)?'已确认':'待抽取'}</small></div>`).join('')}</div>`,btn('draw-settings','调整设置')+btn('draw-apply','直接完成分配')+btn('draw-start','进入玩家抽牌屏','','primary'));
+  }
+  function renderPrivate(){
+    const s=B().state(),d=s.draw;$('#overlay-root').innerHTML='';$('#app').className='draw-private';
+    const pending=s.players.filter(p=>!d.revealed.includes(p.id)),p=E.player(s,currentSeat);
+    let body;
+    if(!p){
+      body=`<span class="eyebrow">线下抽牌</span><h1>${pending.length?'请只选择自己的座位':'所有玩家已确认身份'}</h1><p>已完成 ${d.revealed.length} / ${s.players.length}。选好座位后，再选一张背面朝上的牌。</p><div class="draw-seat-grid">${s.players.map((p,i)=>btn('draw-seat',`<strong>${i+1} 号</strong><span>${esc(p.name)}</span><small>${d.revealed.includes(p.id)?'已确认':'待抽取'}</small>`,`data-id="${esc(p.id)}" ${d.revealed.includes(p.id)?'disabled':''}`)).join('')}</div>`;
+    }else if(picked===null){
+      body=`<span class="eyebrow">${s.players.indexOf(p)+1} 号 · ${esc(p.name)}</span><h1>选一张属于你的牌</h1><p>确认旁边没有其他玩家看屏幕。每一张牌看起来都一样。</p><div class="draw-card-grid">${Array.from({length:s.players.length},(_,i)=>btn('draw-card',`<span class="card-sigil">♜</span><small>${i+1}</small>`,`data-card="${i}" aria-label="选择第 ${i+1} 张牌"`)).join('')}</div>${btn('draw-back','返回座位选择','','small')}`;
+    }else{
+      const actual=A.reveal(s,p.id,picked),shown=actual.id==='drunk'?E.role(s,p.shownRole)||E.getRoles(s).find(r=>r.team==='townsfolk'&&E.inScript(s,r)&&!d.bag.includes(r.id)):actual;
+      if(!shown)throw Error('缺少酒鬼认知身份，请返回说书人设置。');
+      body=`<span class="eyebrow">只有你可以看这张牌</span><div class="reveal-token">${B().token(shown)}</div><h1>${esc(shown.name)}</h1><p class="reveal-ability">${esc(shown.ability)}</p><p class="tiny muted">记住角色与能力。点击确认后，身份会隐藏。</p>${btn('draw-confirm','我记住了 · 隐藏并交给下一位','','primary')}${btn('draw-back','重新选牌','','small gap')}`;
+    }
+    $('#app').innerHTML=`<main class="draw-screen"><header><span>钟楼 · 玩家抽牌</span>${btn('draw-return','返回说书人','','small')}</header><section class="draw-content">${body}</section><footer>此屏幕不显示私人魔典、其他角色或新手 / 固定设置。</footer></main>`;
+    if(privateReturn){$('#overlay-root').innerHTML=B().modal('准备返回私人魔典',`<p class="confirmation">请先把设备交还给说书人，并确保其他玩家离开屏幕。下一步会显示所有身份。</p>`,btn('draw-return-cancel','继续抽牌')+btn('draw-return-confirm','设备已交给说书人','','primary'));}
+  }
+  function enhance(){
+    if($('#app').className==='public')return;
+    const nav=$('.nav-list');if(nav)nav.insertAdjacentHTML('afterbegin',btn('catalog-open','剧本资料库')+btn('source-rules','角色冲突与来源'));
+    $('.header-actions')?.insertAdjacentHTML('afterbegin',btn('draw-settings','♜ <span class="button-label">线下抽牌</span>','aria-label="线下抽牌设置"'));
+    const s=B().state();s.players.forEach(p=>{const el=$(`.seat[data-id="${p.id}"] .seat-number`);if(el&&s.draw?.newbies.includes(p.id))el.textContent+=' · 新手';});
+  }
+  function enhanceModal(m){
+    const body=$('.modal-body');if(!body)return;
+    if(m.kind==='tools')body.insertAdjacentHTML('afterbegin',`<div class="stack gap">${btn('draw-settings','线下抽牌设置')}${btn('catalog-open','完整剧本资料库')}${btn('source-rules','规则速查 / 相克与来源')}</div><div class="divider"></div>`);
+    if(m.kind==='library')body.insertAdjacentHTML('afterbegin',`<div class="row wrap gap">${btn('catalog-open','搜索 1152 份剧本')}${btn('source-rules','规则速查 / 相克规则')}</div><div class="divider"></div>`);
+    if(m.kind==='detail'){
+      const r=E.role(B().state(),m.id);if(!r)return;
+      if(r.supplemental)body.insertAdjacentHTML('beforeend',`<p class="callout warn gap">${esc(r.guide)}</p>`);
+      if(r.reminders?.length)body.insertAdjacentHTML('beforeend',`<p class="tiny gap">角色提醒标记：${r.reminders.map(esc).join(' · ')}</p>`);
+      const detail=r.detail;
+      if(detail?.sections)body.insertAdjacentHTML('beforeend',detail.sections.map(s=>`<details class="gap"><summary>${esc(s.title)}</summary>${(s.blocks||[]).filter(b=>b.text).map(b=>`<p class="ability gap">${esc(b.text)}</p>`).join('')}</details>`).join(''));
+      else if(r.referenceText)body.insertAdjacentHTML('beforeend',`<details class="gap"><summary>完整角色说明与运作方式</summary><pre class="rule-text">${esc(r.referenceText)}</pre></details>`);
+      body.insertAdjacentHTML('beforeend',`<p class="gap"><a href="https://ran.dogyupi.com/roles/${encodeURIComponent(r.sourceId||r.id)}" target="_blank" rel="noopener">参考站角色原文 ↗</a></p>`);
+    }
+  }
+  function catalog(){
+    const data=root.CLOCK_DATA,query=catalogQuery.toLowerCase(),items=data.catalog.filter(x=>([x.name,x.author,x.category,x.subcategory,x.slug].join(' ')).toLowerCase().includes(query));
+    catalogPage=Math.min(catalogPage,Math.max(0,Math.ceil(items.length/30)-1));
+    show('剧本资料库 · 本地完整归档',`<div class="source-stats"><div><strong>${data.manifest.officialRoles}</strong><span>官方角色</span></div><div><strong>${data.manifest.extensionRoles}</strong><span>角色集新增角色</span></div><div><strong>${data.manifest.archivedScripts}</strong><span>剧本 / 角色集归档</span></div></div><label class="field gap">搜索名称、作者、分类<input id="catalog-search" value="${esc(catalogQuery)}" placeholder="例如 暗流 / 奥德赛 / 作者"></label><p class="tiny muted gap">找到 ${items.length} 项 · 第 ${catalogPage+1} / ${Math.max(1,Math.ceil(items.length/30))} 页。详细角色、夜序、规则已经存到本机；原站剧本图片保留来源链接。</p><div class="catalog-list gap">${items.slice(catalogPage*30,catalogPage*30+30).map(x=>`<button data-action="catalog-detail" data-slug="${esc(x.slug)}"><div><h3>${esc(x.name)}</h3><p>${esc(x.author||'作者未署名')} · ${x.role_count||0} 角色 · ${esc(x.player_count||x.kind||'')}</p><small>${esc(x.category||'')}${x.subcategory?' / '+esc(x.subcategory):''}</small></div><span>查看 →</span></button>`).join('')}</div>`,btn('catalog-prev','上一页',catalogPage?'':'disabled')+btn('catalog-next','下一页',(catalogPage+1)*30<items.length?'':'disabled')+btn('close-modal','关闭'));
+  }
+  function scriptRoles(detail,s=B()?.state()||E.create()){
+    const seen=new Set(),out=[];out.unresolved=[];out.extras=[];
+    if(!scriptIndex){scriptIndex={};for(const d of Object.values(root.CLOCK_DATA.scripts))for(const e of d.payload||[])if(e&&typeof e==='object'&&e.id&&e.name&&e.ability&&['townsfolk','outsider','minion','demon','traveler','fabled'].includes(e.team))scriptIndex[e.id]=e;}
+    for(const entry of detail.payload||[]){
+      const id=typeof entry==='string'?entry:entry?.id;if(!id||id==='_meta')continue;
+      if(typeof entry==='object'&&!['townsfolk','outsider','minion','demon','traveler','fabled'].includes(entry.team)&&!E.role(s,id)){out.extras.push(entry);continue;}
+      const base=E.role(s,id)||E.role(s,id.replace(/_button$/,''))||scriptIndex[id],canonical=base?.id||id;if(seen.has(canonical))continue;seen.add(canonical);
+      if(base)out.push({...base,...(typeof entry==='object'?entry:{}),id:canonical,team:['townsfolk','outsider','minion','demon','traveler','fabled'].includes(entry?.team)?entry.team:base.team,edition:'custom'});
+      else if(typeof entry==='object'&&entry.name&&entry.ability)out.push({...entry,edition:'custom',firstNight:Number(entry.firstNight)||0,otherNight:Number(entry.otherNight)||0});
+      else if(/meta|jinx/i.test(id)||['minioninfo','demoninfo'].includes(id))out.extras.push(entry);else out.unresolved.push(id);
+    }
+    return out;
+  }
+  function catalogDetail(slug){
+    const d=root.CLOCK_DATA.scripts[slug];if(!d)throw Error('此剧本尚未归档。');const roles=scriptRoles(d);
+    const links=[['剧本正面',d.sheet_image],['剧本背面',d.sheet_back_image],['作者来源',d.source_url]].filter(([t,url])=>typeof url==='string'&&/^https?:\/\//.test(url));
+    show(d.name,`<p class="tiny muted">${esc(d.author||'')} · ${roles.length} 个角色 · ${esc(d.player_count||'')}</p><div class="row wrap gap">${links.map(([t,url])=>`<a href="${esc(url)}" target="_blank" rel="noopener">${t} ↗</a>`).join('')}</div>${roles.unresolved.length?`<p class="callout warn gap">源剧本尚缺角色能力：${roles.unresolved.map(esc).join("、")}。原始数据完整保留，可下载核对。</p>`:""}${roles.extras.length?`<details class="gap"><summary>附加规则 / 非座位条目 · ${roles.extras.length}</summary><pre class="rule-text">${esc(JSON.stringify(roles.extras,null,2))}</pre></details>`:""}${d.summary?`<p class="ability gap">${esc(d.summary)}</p>`:''}${d.rules?`<details class="gap"><summary>剧本规则原文</summary><pre class="rule-text">${esc(typeof d.rules==='string'?d.rules:JSON.stringify(d.rules,null,2))}</pre></details>`:''}<div class="role-grid gap">${roles.map(r=>`<div class="role-option">${B().token(r)}<div><h4>${esc(r.name)}</h4><p>${esc(r.ability)}</p></div></div>`).join('')}</div>`,btn('catalog-open','返回资料库')+btn('catalog-download','下载原始 JSON',`data-slug="${esc(slug)}"`)+btn('catalog-use','用于当前对局',`data-slug="${esc(slug)}"`,'primary'));
+  }
+  function sources(){
+    const data=root.CLOCK_DATA,s=B().state(),have=new Set(s.players.map(p=>p.role)),all=data.jinxes.flatMap(j=>j.hatred.map(h=>({a:data.aliases[j.id]||j.id,b:data.aliases[h.id]||h.id,reason:h.reason}))),active=all.filter(j=>have.has(j.a)&&have.has(j.b));
+    show('角色冲突规则与数据来源',`<h3>当前在场角色的冲突规则 · ${active.length} 条</h3><div class="gap">${active.map(j=>`<div class="callout"><strong>${esc(E.role(s,j.a)?.name)} × ${esc(E.role(s,j.b)?.name)}</strong><p>${esc(j.reason)}</p></div>`).join('')||'<p class="muted">未匹配到在场角色的相克规则。</p>'}</div><details class="gap"><summary>全部相克规则 · ${all.length} 条</summary>${all.map(j=>`<div class="callout gap"><strong>${esc(E.role(s,j.a)?.name||j.a)} × ${esc(E.role(s,j.b)?.name||j.b)}</strong><p>${esc(j.reason)}</p></div>`).join('')}</details><div class="divider"></div><h3>归档清单</h3><p class="ability gap">官方角色 ${data.manifest.officialRoles}，角色集新增 ${data.manifest.extensionRoles}，全部角色 ${data.roles.length}；剧本及角色集 ${data.manifest.archivedScripts}，本地角色图标 ${data.manifest.icons}。数据版本 ${esc(data.manifest.revision)}。</p><p class="tiny muted gap">${esc(data.manifest.notice)}<br>同步时间：${esc(data.manifest.syncedAt)}。公开 API：${esc(data.manifest.api)}。剧本图片为外部链接，联网打开。</p><a href="https://ran.dogyupi.com/game" target="_blank" rel="noopener">参考站 ↗</a>`,btn('close-modal','关闭'));
+  }
+  function rules(){sources();$('.modal-body')?.insertAdjacentHTML('afterbegin',`<details><summary>规则速查 · ${(root.CLOCK_DATA.faq||[]).length} 项</summary>${(root.CLOCK_DATA.faq||[]).map(q=>`<div class="readme-section"><h3>${esc(q.title)}</h3><p>${esc(q.text)}</p></div>`).join('')}</details><div class="divider"></div>`);}
+  document.addEventListener('click',event=>{
+    const target=event.target.closest('[data-action]');if(!target||target.disabled||!B())return;let a=target.dataset.action;
+    if(a==='random'){a='draw-settings';}
+    if(!a.startsWith('draw-')&&!a.startsWith('catalog-')&&a!=='source-rules')return;
+    event.preventDefault();event.stopImmediatePropagation();
+    try{
+      const s=B().state();
+      if(a==='draw-settings'){settings();return;}
+      if(a==='draw-bag-clear'){collect();bagDraft=[];renderSettings();return;}
+      if(a==='draw-prepare'){
+        collect();const candidate=E.copy(s);candidate.draw=E.copy(settingsDraft);A.prepare(candidate,bagDraft);
+        B().mutate(state=>{state.draw=candidate.draw;state.players.forEach(p=>{p.role='';p.shownRole='';p.team='good';p.used=false;});state.bluffs=[];delete state.bluffPreparation;state.completed=[];E.log(state,'准备线下角色袋','设置','固定与新手分配已校验');});prepared();return;
+      }
+      if(a==='draw-apply'){B().mutate(state=>{state.players.forEach(p=>{if(!state.draw.revealed.includes(p.id))A.confirm(state,p.id,0);});});B().closeModal();return;}
+      if(a==='draw-start'){currentSeat='';picked=null;B().closeModal();B().mutate(state=>{state.draw.active=true;});return;}
+      if(a==='draw-seat'){if(s.draw.revealed.includes(target.dataset.id))return;currentSeat=target.dataset.id;picked=null;renderPrivate();return;}
+      if(a==='draw-card'){picked=Number(target.dataset.card);renderPrivate();return;}
+      if(a==='draw-back'){if(picked!==null)picked=null;else currentSeat='';renderPrivate();return;}
+      if(a==='draw-confirm'){
+        const p=E.player(s,currentSeat),actual=A.reveal(s,p.id,picked);let shown='';if(actual.id==='drunk')shown=p.shownRole||E.getRoles(s).find(r=>r.team==='townsfolk'&&E.inScript(s,r)&&!s.draw.bag.includes(r.id))?.id;
+        B().mutate(state=>{A.confirm(state,currentSeat,picked);if(shown)E.player(state,currentSeat).shownRole=shown;});currentSeat='';picked=null;renderPrivate();return;
+      }
+      if(a==='draw-return'){privateReturn=true;renderPrivate();return;}
+      if(a==='draw-return-cancel'){privateReturn=false;renderPrivate();return;}
+      if(a==='draw-return-confirm'){privateReturn=false;B().mutate(state=>{state.draw.active=false;});B().closeModal();return;}
+      if(a==='catalog-open'){catalog();return;}
+      if(a==='catalog-prev'||a==='catalog-next'){catalogPage+=a==='catalog-next'?1:-1;catalog();return;}
+      if(a==='catalog-detail'){catalogDetail(target.dataset.slug);return;}
+      if(a==='catalog-use'){const detail=root.CLOCK_DATA.scripts[target.dataset.slug],roles=scriptRoles(detail);if(roles.unresolved.length)throw Error('源剧本只提供了编号，未提供这些角色的能力：'+roles.unresolved.join('、')+'。请下载原始 JSON 核对并补齐后导入。');if(!roles.length)throw Error('剧本没有可用角色。');B().mutate(state=>{state.customRoles=[...roles];state.script='custom';state.scriptTitle=detail.name;state.draw=A.initial();if(roles.extras.length)state.globalReminders=[...(state.globalReminders||[]),{id:'script-'+Date.now(),name:detail.name+' · 附加规则',detail:JSON.stringify(roles.extras,null,2)}];E.log(state,'切换剧本：'+detail.name,'设置');});B().closeModal();return;}
+      if(a==='catalog-download'){const detail=root.CLOCK_DATA.scripts[target.dataset.slug],url=URL.createObjectURL(new Blob([JSON.stringify(detail.payload,null,2)],{type:'application/json'})),anchor=document.createElement('a');anchor.href=url;anchor.download=detail.slug+'.json';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return;}
+      if(a==='source-rules'){rules();return;}
+    }catch(error){fail(error.message);}
+  },true);
+  document.addEventListener('change',event=>{if(event.target.id==='draw-scope'){collect();bagDraft=[];renderSettings();}else if(event.target.matches('[data-simple],[data-bag]')){collect();updateCandidates();}});
+  document.addEventListener('input',event=>{if(event.target.id==='catalog-search'){catalogQuery=event.target.value;catalogPage=0;const position=event.target.selectionStart;catalog();$('#catalog-search').focus();$('#catalog-search').setSelectionRange(position,position);}});
+  root.ClockDraw={renderPrivate,enhance,enhanceModal,settings,prepared,scriptRoles};
+})(window);

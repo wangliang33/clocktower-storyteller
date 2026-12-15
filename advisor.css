@@ -1,0 +1,20 @@
+.advisor { color:var(--ink,#203d38); }
+.advisor-nav,.advisor-actions {display:flex; flex-wrap:wrap; gap:6px; margin:12px 0;}
+.advisor-nav button[aria-pressed=true] {background:#203d38;color:#fff;}
+.advisor h3 {margin:24px 0 8px;font-size:15px;}
+.advisor p {line-height:1.6;}
+.advisor-verdict {display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:space-between;align-items:center;border-bottom:1px solid #b7c4bc;padding:12px 0;}
+.advisor-verdict strong {font-size:20px;}
+.advisor-factors {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0;}
+.advisor-factors div {padding:8px 2px;border-bottom:1px solid #b7c4bc;}
+.advisor-factors dt {font-size:11px;} .advisor-factors dd {margin:5px 0 0;font-size:18px;font-variant-numeric:tabular-nums;}
+.advisor-suggestions {padding-left:22px;} .advisor-suggestions li {margin:8px 0;line-height:1.6;}
+.advisor-table {overflow-x:auto;} .advisor table {width:100%;border-collapse:collapse;font-size:12px;line-height:1.45;}
+.advisor th,.advisor td {text-align:left;padding:9px 5px;border-bottom:1px solid #b7c4bc;vertical-align:top;}
+.advisor td small {display:block;font-size:10px;color:#52635a;margin-top:4px;}
+.advisor-response {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:13px;line-height:1.65;background:#e6ede6;padding:12px;border-radius:8px;max-height:420px;overflow:auto;}
+.advisor-error {color:#8c2e2c;background:#f9e7df;padding:10px;border-radius:8px;}
+.advisor details {border-top:1px solid #b7c4bc;margin-top:20px;padding-top:14px;}.advisor summary {cursor:pointer;font-size:13px;font-weight:700;}
+.advisor-weight-grid {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0;}.advisor-weight-grid label {font-size:12px;}.advisor-weight-grid input {width:100%;}
+.advisor-score-edit {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;font-size:12px;}.advisor-score-edit input {width:70px;}
+@media(max-width:700px){.advisor-factors{grid-template-columns:repeat(2,minmax(0,1fr));}.advisor th,.advisor td{padding:8px 3px;}.advisor-actions button{flex:1;}}
