@@ -46,20 +46,22 @@
     bagDraft=[...document.querySelectorAll('[data-bag]:checked')].map(el=>el.dataset.bag);
     d.scope=$('#draw-scope').value;
   }
+  function clearDealtRoles(state){state.players.forEach(p=>{p.role='';p.shownRole='';p.team='good';p.used=false;p.retained=false;p.statuses=[];});state.preparations={};state.actionSessions={};state.roleActions=[];state.activeAction='';state.bluffs=[];delete state.bluffPreparation;state.completed=[];}
   function prepared(){
     const s=B().state(),d=s.draw;
-    show('角色袋已就绪',`<div class="draw-intro"><span class="eyebrow">说书人私密预览</span><h3>按座位发牌，身份已经锁定</h3><p>牌面不包含其他玩家身份。确认后可把设备传给下一位；未确认退出会保持原结果。</p></div><div class="allocation-preview gap">${s.players.map((p,i)=>`<div><span>${esc(E.playerName(s,p))} ${d.newbies.includes(p.id)?'<small>新手</small>':''}</span><strong>${esc(E.role(s,d.assignments[p.id])?.name)} ${d.fixed[p.id]?'· 固定':''}</strong><small>${d.revealed.includes(p.id)?'已确认':'待抽取'}</small></div>`).join('')}</div>`,btn('draw-settings','调整设置')+btn('draw-apply','直接完成分配')+btn('draw-start','进入玩家抽牌屏','','primary'));
+    show('角色袋已就绪',`<div class="draw-intro"><span class="eyebrow">说书人私密预览</span><h3>剩余 ${A.availableCards(s).length} 张牌 · 已确认 ${d.revealed.length} 人</h3><p>下方为直接分配的预览。进入抽牌后，每次从符合固定与新手设置的剩余角色中等概率抽取；已确认角色不再进入角色袋。未确认可重新选牌。</p></div><div class="allocation-preview gap">${s.players.map((p,i)=>`<div><span>${esc(E.playerName(s,p))} ${d.newbies.includes(p.id)?'<small>新手</small>':''}</span><strong>${esc(E.role(s,d.assignments[p.id])?.name)} ${d.fixed[p.id]?'· 固定':''}</strong><small>${d.revealed.includes(p.id)?'已确认':'待抽取'}</small></div>`).join('')}</div>`,btn('draw-edit','调整设置')+btn('draw-redraw',d.revealed.length?'重新发牌':'重新洗牌')+btn('draw-apply','直接完成分配')+btn('draw-start','进入玩家抽牌屏','','primary'));
   }
   function renderPrivate(){
     const s=B().state(),d=s.draw;$('#overlay-root').innerHTML='';$('#app').className='draw-private';
+    if(d.pending){currentSeat=d.pending.pid;picked=d.pending.card;}else if(picked!==null)picked=null;
     const pending=s.players.filter(p=>!d.revealed.includes(p.id)),p=E.player(s,currentSeat);
     let body;
     if(!p){
       body=`<span class="eyebrow">线下抽牌</span><h1>${pending.length?'请只选择自己的座位':'所有玩家已确认身份'}</h1><p>已完成 ${d.revealed.length} / ${s.players.length}。选好座位后，再选一张背面朝上的牌。</p><div class="draw-seat-grid">${s.players.map((p,i)=>btn('draw-seat',`<strong>${esc(E.playerName(s,p))}</strong><small>${d.revealed.includes(p.id)?'已确认':'待抽取'}</small>`,`data-id="${esc(p.id)}" ${d.revealed.includes(p.id)?'disabled':''}`)).join('')}</div>`;
     }else if(picked===null){
-      body=`<span class="eyebrow">${esc(E.playerName(s,p))}</span><h1>选一张属于你的牌</h1><p>确认旁边没有其他玩家看屏幕。每一张牌看起来都一样。</p><div class="draw-card-grid">${Array.from({length:s.players.length},(_,i)=>btn('draw-card',`<span class="card-sigil">♜</span><small>${i+1}</small>`,`data-card="${i}" aria-label="选择第 ${i+1} 张牌"`)).join('')}</div>${btn('draw-back','返回座位选择','','small')}`;
+      body=`<span class="eyebrow">${esc(E.playerName(s,p))}</span><h1>选一张属于你的牌</h1><p>还剩 ${A.availableCards(s).length} 张牌。确认后抽走一张；尚未确认时可以重新选牌。</p><div class="draw-card-grid">${A.availableCards(s).map((i)=>btn('draw-card',`<span class="card-sigil">♜</span><small>${i+1}</small>`,`data-card="${i}" aria-label="选择第 ${i+1} 张牌"`)).join('')}</div>${btn('draw-back','返回座位选择','','small')}`;
     }else{
-      const actual=A.reveal(s,p.id,picked),shown=actual.id==='drunk'?E.role(s,p.shownRole)||E.getRoles(s).find(r=>r.team==='townsfolk'&&E.inScript(s,r)&&!d.bag.includes(r.id)):actual;
+      const actual=A.reveal(s,p.id,picked),shown=actual.id==='drunk'?E.role(s,d.pending?.shownRole||p.shownRole):actual;
       if(!shown)throw Error('缺少酒鬼认知身份，请返回说书人设置。');
       body=`<span class="eyebrow">只有你可以看这张牌</span><div class="reveal-token">${B().token(shown)}</div><h1>${esc(shown.name)}</h1><p class="reveal-ability">${esc(shown.ability)}</p><p class="tiny muted">记住角色与能力。点击确认后，身份会隐藏。</p>${btn('draw-confirm','我记住了 · 隐藏并交给下一位','','primary')}${btn('draw-back','重新选牌','','small gap')}`;
     }
@@ -121,22 +123,25 @@
     event.preventDefault();event.stopImmediatePropagation();
     try{
       const s=B().state();
-      if(a==='draw-settings'){settings();return;}
+      if(a==='draw-settings'){if(s.draw?.prepared&&s.phase==='setup')prepared();else settings();return;}
+      if(a==='draw-edit'){settings();return;}
       if(a==='draw-role-detail'){collect();renderBagDetail(target.dataset.id);$('#bag-role-info')?.scrollIntoView({block:'nearest'});return;}
       if(a==='draw-role-toggle'){collect();const checkbox=[...document.querySelectorAll('[data-bag]')].find(el=>el.dataset.bag===target.dataset.id);if(checkbox){checkbox.checked=!checkbox.checked;collect();updateCandidates();}return;}
       if(a==='draw-bag-clear'){collect();bagDraft=[];renderSettings();return;}
       if(a==='draw-prepare'){
         collect();const candidate=E.copy(s);candidate.draw=E.copy(settingsDraft);A.prepare(candidate,bagDraft);
-        B().mutate(state=>{state.draw=candidate.draw;state.players.forEach(p=>{p.role='';p.shownRole='';p.team='good';p.used=false;});state.bluffs=[];delete state.bluffPreparation;state.completed=[];E.log(state,'准备线下角色袋','设置','固定与新手分配已校验');});prepared();return;
+        B().mutate(state=>{state.draw=candidate.draw;clearDealtRoles(state);E.log(state,'准备线下角色袋','设置','固定与新手分配已校验');});prepared();return;
       }
-      if(a==='draw-apply'){B().mutate(state=>{state.players.forEach(p=>{if(!state.draw.revealed.includes(p.id))A.confirm(state,p.id,0);});});B().closeModal();return;}
+      if(a==='draw-redraw'){if(s.phase!=='setup')throw Error('只有布置阶段可以重新发牌。');show('重新发牌确认',`<p>保留当前角色袋、固定座位和新手设置，重新随机分配。已抽玩家必须重新抽牌，当前身份与角色能力记录会清空；已看过的身份无法撤回。</p>`,btn('draw-ready','取消')+btn('draw-redraw-confirm','确认重新发牌','','primary'));return;}
+      if(a==='draw-ready'){prepared();return;}
+      if(a==='draw-redraw-confirm'){B().mutate(state=>{A.prepare(state,[...state.draw.bag]);clearDealtRoles(state);E.log(state,'重新发牌','设置','沿用角色袋、固定座位和新手设置；所有玩家需要重新抽牌。');});currentSeat='';picked=null;prepared();return;}
+      if(a==='draw-apply'){B().mutate(state=>{if(state.draw.pending){const d=state.draw.pending;A.confirm(state,d.pid,d.card);}state.players.forEach(p=>{if(!state.draw.revealed.includes(p.id))A.confirm(state,p.id,A.availableCards(state)[0]);});});B().closeModal();return;}
       if(a==='draw-start'){currentSeat='';picked=null;B().closeModal();B().mutate(state=>{state.draw.active=true;});return;}
       if(a==='draw-seat'){if(s.draw.revealed.includes(target.dataset.id))return;currentSeat=target.dataset.id;picked=null;renderPrivate();return;}
-      if(a==='draw-card'){picked=Number(target.dataset.card);renderPrivate();return;}
-      if(a==='draw-back'){if(picked!==null)picked=null;else currentSeat='';renderPrivate();return;}
+      if(a==='draw-card'){B().mutate(state=>{A.pick(state,currentSeat,Number(target.dataset.card));});return;}
+      if(a==='draw-back'){if(s.draw.pending){B().mutate(state=>{state.draw.pending=null;});}else{currentSeat='';renderPrivate();}return;}
       if(a==='draw-confirm'){
-        const p=E.player(s,currentSeat),actual=A.reveal(s,p.id,picked);let shown='';if(actual.id==='drunk')shown=p.shownRole||E.getRoles(s).find(r=>r.team==='townsfolk'&&E.inScript(s,r)&&!s.draw.bag.includes(r.id))?.id;
-        B().mutate(state=>{A.confirm(state,currentSeat,picked);if(shown)E.player(state,currentSeat).shownRole=shown;});currentSeat='';picked=null;renderPrivate();return;
+        B().mutate(state=>{A.confirm(state,currentSeat,picked);});currentSeat='';picked=null;renderPrivate();return;
       }
       if(a==='draw-return'){privateReturn=true;renderPrivate();return;}
       if(a==='draw-return-cancel'){privateReturn=false;renderPrivate();return;}

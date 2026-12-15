@@ -3,8 +3,10 @@
   const E=root.ClockEngine;
   // Conservative editorial allowlist: newcomers never receive complex/evil roles.
   const simple=['washerwoman','librarian','chef','empath','soldier','slayer','ravenkeeper','noble','steward','shugenja','grandmother','chambermaid','clockmaker','artist','seamstress','investigator','monk'];
-  const shuffle=a=>{const v=[...a];for(let i=v.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[v[i],v[j]]=[v[j],v[i]];}return v;};
-  const initial=()=>({fixed:{},newbies:[],simplePool:[...simple],bag:[],revealed:[],assignments:{},active:false,prepared:false,scope:'script'});
+  const shuffle=a=>E.shuffle(a);
+  const initial=()=>({fixed:{},newbies:[],simplePool:[...simple],bag:[],revealed:[],usedCards:[],pending:null,assignments:{},active:false,prepared:false,scope:'script'});
+  const usedCards=s=>s.draw.usedCards||s.draw.revealed.map((_,i)=>i);
+  const availableCards=s=>Array.from({length:s.players.length},(_,i)=>i).filter(i=>!usedCards(s).includes(i));
   const config=s=>s.draw||initial();
   const identity=r=>root.ClockEffects?.identity(r)||((root.CLOCK_DATA?.roles||[]).find(x=>x.name===r?.name&&x.team===r?.team)?.id||r?.id);
   const safe=(s,id,d=config(s))=>{const r=E.role(s,id),key=identity(r);return simple.includes(key)&&d.simplePool.includes(key)&&r?.team==='townsfolk';};
@@ -16,6 +18,9 @@
     if(d.simplePool.some(id=>!simple.includes(id)))throw Error('新手角色池包含未批准的复杂角色。');
     if(d.newbies.some(id=>d.fixed[id]&&!safe(s,d.fixed[id],d)))throw Error('新手座位的固定角色必须在简单角色池中。');
     if(d.prepared){
+      const used=usedCards(s);
+      if(!Array.isArray(used)||used.length!==d.revealed.length||new Set(d.revealed).size!==d.revealed.length||new Set(used).size!==used.length||used.some(i=>!Number.isInteger(i)||i<0||i>=s.players.length))throw Error('抽牌剩余牌数不正确。');
+      if(d.pending&&(!ids.has(d.pending.pid)||d.revealed.includes(d.pending.pid)||!availableCards(s).includes(d.pending.card)||d.assignments[d.pending.pid]!==d.pending.role))throw Error('待确认的抽牌记录不正确。');
       const assigned=Object.values(d.assignments);
       if(assigned.length!==s.players.length||assigned.some(id=>!E.role(s,id))||new Set(assigned).size!==assigned.length)throw Error('抽牌分配不完整或有重复角色。');
       if([...assigned].sort().join('|')!==[...d.bag].sort().join('|'))throw Error('抽牌分配与角色袋不一致。');
@@ -25,7 +30,7 @@
   }
   function prepare(s,explicitBag=[]){
     if(s.phase!=='setup')throw Error('请在布置阶段发牌；已开始的游戏请用角色变化工具。');
-    const d=E.copy(config(s));d.prepared=false;d.active=false;d.assignments={};d.revealed=[];
+    const d=E.copy(config(s));d.prepared=false;d.active=false;d.assignments={};d.revealed=[];d.usedCards=[];d.pending=null;
     const check={...s,draw:d};validate(check);
     const roles=E.getRoles(s).filter(r=>(d.scope==='all'||E.inScript(s,r))&&['townsfolk','outsider','minion','demon','traveler'].includes(r.team));
     const available=new Map(roles.map(r=>[r.id,r]));
@@ -71,6 +76,27 @@
     E.log(s,'角色袋准备完成','设置','固定座位、新手限制已检查；其他座位随机分配。角色引起的额外设置变化由说书人核对。');
     return d;
   }
+  function pick(s,pid,card){
+    validate(s);const d=s.draw,p=E.player(s,pid);
+    if(!d?.prepared||!p)throw Error('请先准备角色袋并选择座位。');
+    if(d.revealed.includes(pid))throw Error('这个座位已确认抽牌。');
+    if(!availableCards(s).includes(card))throw Error('这张牌已经被抽走，请选择剩余的牌。');
+    if(d.pending)throw Error('请先确认当前牌，或点击重新选牌。');
+    const others=s.players.filter(x=>x.id!==pid&&!d.revealed.includes(x.id));
+    const pool=d.bag.filter(id=>!d.revealed.some(pid=>d.assignments[pid]===id));
+    const reserved=others.map(x=>d.fixed[x.id]).filter(Boolean);
+    const newcomers=others.filter(x=>d.newbies.includes(x.id)&&!d.fixed[x.id]);
+    const candidates=d.fixed[pid]?[d.fixed[pid]]:pool.filter(id=>!reserved.includes(id)&&(!d.newbies.includes(pid)||safe(s,id,d))&&pool.filter(x=>x!==id&&!reserved.includes(x)&&safe(s,x,d)).length>=newcomers.length);
+    if(!candidates.length)throw Error('没有满足固定和新手设置的剩余角色。');
+    const chosen=candidates[E.randomInt(candidates.length)];d.assignments[pid]=chosen;
+    let rest=shuffle(pool.filter(id=>id!==chosen&&!reserved.includes(id)));
+    for(const x of others)if(d.fixed[x.id])d.assignments[x.id]=d.fixed[x.id];
+    for(const x of shuffle(newcomers)){const role=rest.find(id=>safe(s,id,d));d.assignments[x.id]=role;rest=rest.filter(id=>id!==role);}
+    for(const x of shuffle(others.filter(x=>!d.fixed[x.id]&&!d.newbies.includes(x.id))))d.assignments[x.id]=rest.pop();
+    const shown=chosen==='drunk'?shuffle(E.getRoles(s).filter(r=>E.inScript(s,r)&&r.team==='townsfolk'&&!d.bag.includes(r.id)))[0]?.id:'';
+    if(chosen==='drunk'&&!shown)throw Error('角色袋外没有镇民可作为酒鬼的认知身份，请调整角色袋。');
+    d.pending={pid,card,role:chosen,shownRole:shown||''};validate(s);return E.role(s,chosen);
+  }
   function reveal(s,pid,card){
     validate(s);const d=s.draw;
     if(!d?.prepared||!E.player(s,pid))throw Error('请先准备角色袋并选择座位。');
@@ -78,13 +104,16 @@
     return E.role(s,d.assignments[pid]);
   }
   function confirm(s,pid,card){
-    const r=reveal(s,pid,card),d=s.draw;if(d.revealed.includes(pid))throw Error('这个座位已确认抽牌。');
-    E.assign(s,pid,r.id,'线下抽牌');d.revealed.push(pid);
+    const d=s.draw;if(d?.revealed.includes(pid))throw Error('这个座位已确认抽牌。');
+    if(!availableCards(s).includes(card))throw Error('这张牌已经被抽走，请选择剩余的牌。');
+    if(d.pending&&(d.pending.pid!==pid||d.pending.card!==card))throw Error('请确认刚才选中的牌。');
+    const r=reveal(s,pid,card),shown=d.pending?.shownRole;
+    d.usedCards=[...usedCards(s),card];E.assign(s,pid,r.id,'线下抽牌');d.revealed.push(pid);d.pending=null;
     if(r.id==='drunk'){
-      const shown=shuffle(E.getRoles(s).filter(x=>x.edition===s.script&&x.team==='townsfolk'&&!d.bag.includes(x.id)))[0];
-      if(shown)E.player(s,pid).shownRole=shown.id;
+      const shownRole=shown||shuffle(E.getRoles(s).filter(x=>E.inScript(s,x)&&x.team==='townsfolk'&&!d.bag.includes(x.id)))[0]?.id;
+      if(shownRole)E.player(s,pid).shownRole=shownRole;
     }
     return r;
   }
-  root.ClockAllocation={simple,shuffle,initial,config,safe,identity,validate,prepare,reveal,confirm};
+  root.ClockAllocation={simple,shuffle,initial,config,safe,identity,validate,prepare,pick,reveal,confirm,usedCards,availableCards};
 })(typeof window!=='undefined'?window:globalThis);

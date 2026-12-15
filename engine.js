@@ -1,6 +1,12 @@
 (function(root) {
   'use strict';
   const copy = x => JSON.parse(JSON.stringify(x));
+  function randomInt(max){
+    if(!Number.isInteger(max)||max<1||max>0x100000000)throw Error('随机范围不正确。');
+    if(root.crypto?.getRandomValues){const limit=Math.floor(0x100000000/max)*max,word=new Uint32Array(1);do{root.crypto.getRandomValues(word);}while(word[0]>=limit);return word[0]%max;}
+    return Math.floor(Math.random()*max);
+  }
+  function shuffle(values){const a=[...values];for(let i=a.length-1;i>0;i--){const j=randomInt(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
   const counts = {5:[3,0,1,1],6:[3,1,1,1],7:[5,0,1,1],8:[5,1,1,1],9:[5,2,1,1],10:[7,0,2,1],11:[7,1,2,1],12:[7,2,2,1],13:[9,0,3,1],14:[9,1,3,1],15:[9,2,3,1]};
   const label = s => s.phase === 'setup' ? '布置' : `第 ${s.round} ${s.phase === 'night' ? '夜' : '天'}`;
   const create = (n=10, script='tb', names=[]) => ({version:1,id:Date.now().toString(36),title:'未命名的钟楼',script,customRoles:[],players:Array.from({length:n},(_,i)=>({id:'p'+(i+1),name:names[i]||`${i+1}号玩家`,role:'',shownRole:'',team:'good',alive:true,ghost:true,statuses:[],note:'',used:false,retained:false})),phase:'setup',round:0,completed:[],nightRecords:[],history:[],note:'',bluffs:[],nominations:[],vote:null,block:null,executed:'',demo:false,layout:'circle',winner:null});
@@ -149,5 +155,5 @@
     root.ClockFlow?.validate(s);
     return copy(s);
   }
-  root.ClockEngine={copy,create,label,getRoles,role,player,playerName,alive,expected,inScript,log,assign,status,death,next,night,complete,nominate,toggleVote,finalize,execute,validate,counts};
+  root.ClockEngine={copy,randomInt,shuffle,create,label,getRoles,role,player,playerName,alive,expected,inScript,log,assign,status,death,next,night,complete,nominate,toggleVote,finalize,execute,validate,counts};
 })(typeof window!=='undefined'?window:globalThis);

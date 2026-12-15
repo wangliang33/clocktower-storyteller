@@ -14,7 +14,7 @@ html = re.sub(r'<link rel="stylesheet" href="flows\.css(?:\?[^"\s]*)?">', lambda
 html = re.sub(r'<link rel="stylesheet" href="advisor\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'advisor.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="theme\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'theme.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="chat\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'chat.css').read_text() + '</style>', html)
-for name in ['roles.js', 'translations.js', 'source-data.js', 'engine.js', 'effects.js', 'flows.js', 'allocation.js', 'drawing.js', 'effects-ui.js', 'flows-ui.js', 'advisor.js', 'app.js', 'chat-ui.js', 'advisor-ui.js']:
+for name in ['roles.js', 'translations.js', 'source-data.js', 'engine.js', 'effects.js', 'flows.js', 'allocation.js', 'drawing.js', 'effects-ui.js', 'flows-ui.js', 'advisor.js', 'recap.js', 'app.js', 'chat-ui.js', 'advisor-ui.js']:
     code = (HERE / name).read_text().replace('</script', '<\\/script')
     if name == 'source-data.js':
         # JSON may contain complete HTML examples. Escape '<' to avoid HTML
@@ -34,6 +34,8 @@ with ZipFile(archive, 'w', ZIP_DEFLATED) as package:
     for name in ['preparation-tests.mjs','ability-link-tests.mjs','test_ability_links.py','test_preparations.py','bluffs-tests.mjs','test_bluffs.py','theme.css']:
         package.write(HERE / name, 'clocktower/' + name)
     for name in ['chat-ui.js','chat.css','chat-tests.mjs','test_chat.py']:
+        package.write(HERE / name, 'clocktower/' + name)
+    for name in ['recap.js','recap-draw-tests.mjs','test_recap_drawing.py']:
         package.write(HERE / name, 'clocktower/' + name)
     for name in ['advisor.js','advisor-ui.js','advisor.css','server.mjs','mcp.mjs','package.json','start.command','start.sh','start.bat','install-node.sh','install-node.ps1','advisor-tests.mjs','test_advisor.py','THIRD_PARTY_NOTICES.md','.gitignore']:
         package.write(HERE / name, 'clocktower/' + name)

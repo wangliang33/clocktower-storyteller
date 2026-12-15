@@ -106,7 +106,7 @@
   };
   function spec(s,id){const p=E.player(s,id);return specs[abilityRid(s,p)]||{title:`${E.role(s,p?.shownRole||p?.role)?.name||'自定义角色'} · 手动能力引导`,count:null,generic:true,help:E.role(s,p?.shownRole||p?.role)?.ability||'依照剧本规则处理。'};}
   function infoWarning(s,id){const p=E.player(s,id);return impaired(s,p)?'该玩家中毒 / 醉酒：可计算的信息默认给错；说书人可手动改为正确，特殊认定需另行核对。':s.players.some(x=>['spy','recluse'].includes(rid(s,x)))?'在场有间谍 / 隐士：以下按真实角色计算，错误识别由说书人裁定。':'以下按真实阵营与角色计算；特殊错误识别、角色互动由说书人核对。';}
-  const shuffled=a=>[...a].sort(()=>Math.random()-.5);
+  const shuffled=a=>E.shuffle(a);
   function bluffCandidates(s,all=false){
     const occupied=new Set(s.players.flatMap(p=>[p.role,p.shownRole]).filter(Boolean).map(id=>identity(E.role(s,id))));
     const seen=new Set();
