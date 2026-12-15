@@ -52,10 +52,11 @@
     d.scope=$('#draw-scope').value;
     d.counts=$('#draw-count-mode').value==='manual'?[...document.querySelectorAll('[data-draw-count]')].map(el=>el.value.trim()===''?NaN:Number(el.value)):null;
   }
-  function clearDealtRoles(state){state.players.forEach(p=>{p.role='';p.shownRole='';p.team='good';p.used=false;p.retained=false;p.statuses=[];});state.preparations={};state.actionSessions={};state.roleActions=[];state.activeAction='';state.bluffs=[];delete state.bluffPreparation;state.completed=[];}
+  function clearDealtRoles(state){state.players.forEach(p=>{p.role='';p.shownRole='';p.team='good';p.used=false;p.retained=false;p.statuses=[];});state.preparations={};state.actionSessions={};state.roleActions=[];state.activeAction='';state.bluffs=[];delete state.bluffPreparation;delete state.hostageSetup;state.completed=[];}
+  function coverPreparation(s){const d=s.draw,roles=d.bag.map(id=>E.role(s,id)).filter(r=>A.recognition(s,r));if(!roles.length)return '';return `<section class="draw-config gap"><h3>抽牌前准备 · 认知身份</h3><p class="tiny muted">先核对每个角色的展示身份，再进入玩家抽牌。玩家只看到下方认知角色的名称与技能；准备结果会保存，重新选牌不会重新生成。</p><div class="draw-cover-list gap">${roles.map(r=>{const spec=A.recognition(s,r),candidates=A.coverCandidates(s,r.id);return `<article class="draw-cover"><strong>${esc(r.name)} → ${esc(E.role(s,d.covers?.[r.id])?.name||'待指定')}</strong><label class="field">${spec.replacement?'初始镇民牌':'玩家抽牌时看到的身份'}<select data-cover="${esc(r.id)}" ${d.revealed.length||d.active?'disabled':''}><option value="">请按规则指定身份</option>${candidates.map(x=>`<option value="${esc(x.id)}" ${d.covers?.[r.id]===x.id?'selected':''}>${esc(x.name)} · ${esc({townsfolk:'镇民',outsider:'外来者',minion:'爪牙',demon:'恶魔'}[x.team])}</option>`).join('')}</select></label><p class="tiny muted">${esc(spec.text)}</p>${!candidates.length?'<p class="form-error">没有可用认知身份，请返回调整角色袋或角色来源。</p>':''}<details><summary>原始规则</summary><p class="tiny muted">${esc(r.ability)}</p></details></article>`;}).join('')}</div></section>`;}
   function prepared(){
     const s=B().state(),d=s.draw;
-    show('角色袋已就绪',`<div class="draw-intro"><span class="eyebrow">说书人私密预览</span><h3>剩余 ${A.availableCards(s).length} 张牌 · 已确认 ${d.revealed.length} 人</h3><p>下方为直接分配的预览。进入抽牌后，每次从符合固定与新手设置的剩余角色中等概率抽取；已确认角色不再进入角色袋。未确认可重新选牌。</p></div><div class="allocation-preview gap">${s.players.map((p,i)=>`<div><span>${esc(E.playerName(s,p))} ${d.newbies.includes(p.id)?'<small>新手</small>':''}</span><strong>${esc(E.role(s,d.assignments[p.id])?.name)} ${d.fixed[p.id]?'· 固定':''}</strong><small>${d.revealed.includes(p.id)?'已确认':'待抽取'}</small></div>`).join('')}</div>`,btn('draw-edit','调整设置')+btn('draw-redraw',d.revealed.length?'重新发牌':'重新洗牌')+btn('draw-apply','直接完成分配')+btn('draw-start','进入玩家抽牌屏','','primary'));
+    show('角色袋已就绪',`<div class="draw-intro"><span class="eyebrow">说书人私密预览</span><h3>剩余 ${A.availableCards(s).length} 张牌 · 已确认 ${d.revealed.length} 人</h3><p>下方为直接分配的预览。进入抽牌后，每次从符合固定与新手设置的剩余角色中等概率抽取；已确认角色不再进入角色袋。未确认可重新选牌。</p></div>${coverPreparation(s)}<div class="allocation-preview gap">${s.players.map((p,i)=>`<div><span>${esc(E.playerName(s,p))} ${d.newbies.includes(p.id)?'<small>新手</small>':''}</span><strong>${esc(E.role(s,d.assignments[p.id])?.name)} ${d.fixed[p.id]?'· 固定':''}</strong><small>${d.revealed.includes(p.id)?'已确认':'待抽取'}</small></div>`).join('')}</div>`,btn('draw-edit','调整设置')+btn('draw-redraw',d.revealed.length?'重新发牌':'重新洗牌')+btn('draw-apply','直接完成分配')+btn('draw-start','进入玩家抽牌屏','','primary'));
   }
   function renderPrivate(){
     const s=B().state(),d=s.draw;$('#overlay-root').innerHTML='';$('#app').className='draw-private';
@@ -67,8 +68,8 @@
     }else if(picked===null){
       body=`<span class="eyebrow">${esc(E.playerName(s,p))}</span><h1>选一张属于你的牌</h1><p>还剩 ${A.availableCards(s).length} 张牌。确认后抽走一张；尚未确认时可以重新选牌。</p><div class="draw-card-grid">${A.availableCards(s).map((i)=>btn('draw-card',`<span class="card-sigil">♜</span><small>${i+1}</small>`,`data-card="${i}" aria-label="选择第 ${i+1} 张牌"`)).join('')}</div>${btn('draw-back','返回座位选择','','small')}`;
     }else{
-      const actual=A.reveal(s,p.id,picked),shown=actual.id==='drunk'?E.role(s,d.pending?.shownRole||p.shownRole):actual;
-      if(!shown)throw Error('缺少酒鬼认知身份，请返回说书人设置。');
+      const actual=A.reveal(s,p.id,picked),covered=A.recognition(s,actual),shown=covered?E.role(s,d.pending?.shownRole||d.covers?.[actual.id]):actual;
+      if(!shown)throw Error('缺少抽牌前认知身份准备，请返回说书人设置。');
       body=`<span class="eyebrow">只有你可以看这张牌</span><div class="reveal-token">${B().token(shown)}</div><h1>${esc(shown.name)}</h1><p class="reveal-ability">${esc(shown.ability)}</p><p class="tiny muted">记住角色与能力。点击确认后，身份会隐藏。</p>${btn('draw-confirm','我记住了 · 隐藏并交给下一位','','primary')}${btn('draw-back','重新选牌','','small gap')}`;
     }
     $('#app').innerHTML=`<main class="draw-screen"><header><span>钟楼 · 玩家抽牌</span>${btn('draw-return','返回说书人','','small')}</header><section class="draw-content">${body}</section><footer>此屏幕不显示私人魔典、其他角色或新手 / 固定设置。</footer></main>`;
@@ -151,8 +152,8 @@
       if(a==='draw-redraw'){if(s.phase!=='setup')throw Error('只有布置阶段可以重新发牌。');show('重新发牌确认',`<p>保留当前角色袋、固定座位和新手设置，重新随机分配。已抽玩家必须重新抽牌，当前身份与角色能力记录会清空；已看过的身份无法撤回。</p>`,btn('draw-ready','取消')+btn('draw-redraw-confirm','确认重新发牌','','primary'));return;}
       if(a==='draw-ready'){prepared();return;}
       if(a==='draw-redraw-confirm'){B().mutate(state=>{A.prepare(state,[...state.draw.bag]);clearDealtRoles(state);E.log(state,'重新发牌','设置','沿用角色袋、固定座位和新手设置；所有玩家需要重新抽牌。');});currentSeat='';picked=null;prepared();return;}
-      if(a==='draw-apply'){B().mutate(state=>{if(state.draw.pending){const d=state.draw.pending;A.confirm(state,d.pid,d.card);}state.players.forEach(p=>{if(!state.draw.revealed.includes(p.id))A.confirm(state,p.id,A.availableCards(state)[0]);});});B().closeModal();return;}
-      if(a==='draw-start'){currentSeat='';picked=null;B().closeModal();B().mutate(state=>{state.draw.active=true;});return;}
+      if(a==='draw-apply'){A.ready(s);B().mutate(state=>{if(state.draw.pending){const d=state.draw.pending;A.confirm(state,d.pid,d.card);}state.players.forEach(p=>{if(!state.draw.revealed.includes(p.id))A.confirm(state,p.id,A.availableCards(state)[0]);});});B().closeModal();return;}
+      if(a==='draw-start'){A.ready(s);currentSeat='';picked=null;B().closeModal();B().mutate(state=>{state.draw.active=true;});return;}
       if(a==='draw-seat'){if(s.draw.revealed.includes(target.dataset.id))return;currentSeat=target.dataset.id;picked=null;renderPrivate();return;}
       if(a==='draw-card'){B().mutate(state=>{A.pick(state,currentSeat,Number(target.dataset.card));});return;}
       if(a==='draw-back'){if(s.draw.pending){B().mutate(state=>{state.draw.pending=null;});}else{currentSeat='';renderPrivate();}return;}
@@ -171,6 +172,7 @@
     }catch(error){fail(error.message);}
   },true);
   document.addEventListener('change',event=>{
+    if(event.target.matches('[data-cover]')){try{B().mutate(s=>A.setCover(s,event.target.dataset.cover,event.target.value));prepared();}catch(error){fail(error.message);}return;}
     if(event.target.id==='draw-count'){const n=Number(event.target.value);if(!Number.isInteger(n)||n<5||n>30){fail('总人数需为 5–30 的整数。');event.target.value=settingsState.players.length;return;}collect();if(n!==settingsState.players.length){settingsState=freshSettingsGame(settingsState,n);settingsNewGame=true;const ids=new Set(settingsState.players.map(p=>p.id));settingsDraft.fixed=Object.fromEntries(Object.entries(settingsDraft.fixed).filter(([id])=>ids.has(id)));settingsDraft.newbies=settingsDraft.newbies.filter(id=>ids.has(id));bagDraft=[];}renderSettings();}
     else if(event.target.id==='draw-count-mode'){collect();settingsDraft.counts=event.target.value==='manual'?[...(E.counts[settingsState.players.length]||[0,0,0,1])]:null;bagDraft=[];renderSettings();}
     else if(event.target.matches('[data-draw-count]')){collect();bagDraft=[];document.querySelectorAll('[data-bag]').forEach(el=>{el.checked=false;});updateCountHint();updateCandidates();}

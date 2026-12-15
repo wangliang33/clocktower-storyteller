@@ -2,7 +2,7 @@
   'use strict';
   const E=root.ClockEngine;
   const key=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-  const roleAliases={陌客:'recluse',诺达鲺:'nodashii',气球驾驶员:'balloonist',集骨者:'bonecollector',流莺:'harlot',咖啡师:'barista',学徒:'apprentice',乞丐:'beggar'};
+  const roleAliases={陌客:'recluse',诺达鲺:'nodashii',气球驾驶员:'balloonist',集骨者:'bonecollector',流莺:'harlot',咖啡师:'barista',学徒:'apprentice',乞丐:'beggar',人质先生:'hostage'};
   const identity=r=>roleAliases[r?.name]||key((root.CLOCK_DATA?.roles||[]).find(x=>x.name===r?.name&&x.edition!=='custom')?.id||r?.id);
   const rid=(s,p)=>identity(E.role(s,p?.role));
   const abilityRid=(s,p)=>p?.shownRole?identity(E.role(s,p.shownRole)):rid(s,p);
@@ -11,6 +11,7 @@
   const has=(p,k)=>p.statuses.some(t=>!t.suspended&&statusKind(t)===k);
   const impaired=(s,p)=>rid(s,p)==='drunk'||has(p,'poison')||has(p,'drunk');
   const disabled=(s,p)=>!!p&&has(p,'disabled');
+  const simulated=(s,p)=>{const r=E.role(s,p?.role),spec=root.ClockAllocation?.recognition(s,r);return !!p?.shownRole&&!!spec&&!spec.replacement&&!/拥有(?:其|该|这个|认知角色|[^。]{0,20}角色)的?能力|have (?:their|that character's) ability/i.test(r.ability);};
   const active=(s,p)=>!!p&&(p.alive||p.retained)&&!impaired(s,p)&&!disabled(s,p);
   const number=(s,id)=>s.players.findIndex(p=>p.id===id)+1;
   const names=(s,ids)=>ids.map(id=>E.playerName(s,E.player(s,id))).join('、');
@@ -228,7 +229,7 @@
     if(!prepare&&r.setup&&s.roleActions.some(x=>x.source===id&&x.role===type&&x.kind==='ability'))throw Error('该初始设置已执行；如需重选请撤销或手动更正标记。');
     if(r.noSelf&&targets.includes(id))throw Error('该角色不能选择自己。');
     if(r.living&&ps.some(x=>!x.alive))throw Error('请选择存活玩家。');
-    const strict=!c.override&&!impaired(s,p);
+    const strict=!c.override&&!impaired(s,p)&&!simulated(s,p);
     if(r.good&&strict&&ps.some(x=>x.team!=='good'))throw Error('该信息或设置需要善良玩家。');
     if(r.town&&ps.some(x=>E.role(s,x.role)?.team!=='townsfolk'))throw Error('请选择一名镇民。');
     if(type==='villageidiot'&&(s.players.filter(x=>rid(s,x)===type).length<2||ps.some(x=>rid(s,x)!==type)))throw Error('多个村夫在场时，选择其中一名醉酒。');
@@ -243,7 +244,7 @@
   }
   function apply(s,id,c,{prepare=false}={}){
     init(s);
-    const {p,r,type,ps}=validateChoice(s,id,c,prepare),blocked=!active(s,p)&&!r.setup&&!r.death;
+    const {p,r,type,ps}=validateChoice(s,id,c,prepare),blocked=simulated(s,p)||!active(s,p)&&!r.setup&&!r.death;
     const result=String(c.result||'').slice(0,2000),targets=c.targets||[];
     if(prepare){s.preparations[id]={...E.copy(c),roleId:p.role,abilityRole:p.shownRole||p.role,phase:E.label(s)};E.log(s,`${p.name}：准备${E.role(s,p.role)?.name}信息`,'首夜准备',result);return;}
     const nightItem=E.night(s).find(x=>x.pid===id&&key(x.role)===type);
@@ -297,5 +298,5 @@
     const phase=E.label(s),roleKey=identity(r);
     return !(s.roleActions||[]).some(x=>x.source===p.id&&(identity(E.role(s,x.role))||x.role)===roleKey&&x.phase!==phase)&&!s.nightRecords.some(x=>x.pid===p.id&&identity(E.role(s,x.key?.split(':')[1]))===roleKey&&x.phase!==phase);
   }
-  root.ClockEffects={key,identity,rid,abilityRid,kinds,statusKind,has,impaired,disabled,active,number,names,spec,specs,suggest,displayInfo,infoWarning,apply,sync,mark,clear,setKnower,recommendations,validate,needsFirst,bluffCandidates,prepareBluffs};
+  root.ClockEffects={key,identity,rid,abilityRid,kinds,statusKind,has,impaired,disabled,simulated,active,number,names,spec,specs,suggest,displayInfo,infoWarning,apply,sync,mark,clear,setKnower,recommendations,validate,needsFirst,bluffCandidates,prepareBluffs};
 })(typeof window!=='undefined'?window:globalThis);

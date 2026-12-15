@@ -22,9 +22,11 @@
   const alive = s => s.players.filter(p=>p.alive && role(s,p.role)?.team!=='traveler').length;
   const expected = s => {
     const n=s.players.filter(p=>role(s,p.role)?.team!=='traveler').length;
-    if(s.draw?.prepared&&Array.isArray(s.draw.counts)&&s.draw.counts.length===4&&s.draw.counts.every(x=>Number.isInteger(x)&&x>=0)&&s.draw.counts.reduce((a,b)=>a+b,0)===n)return [...s.draw.counts];
-    const c=[...(counts[n]||[])];
+    const manual=s.draw?.prepared&&Array.isArray(s.draw.counts)&&s.draw.counts.length===4&&s.draw.counts.every(x=>Number.isInteger(x)&&x>=0)&&s.draw.counts.reduce((a,b)=>a+b,0)===n;
+    const c=[...(manual?s.draw.counts:counts[n]||[])];
     if(!c.length)return null;
+    if(s.hostageSetup&&!s.hostageSetup.resolved){c[0]++;c[3]--;}
+    if(manual)return c;
     const hasRole=id=>s.players.some(p=>(root.ClockEffects?.rid(s,p)||p.role)===id);
     if(hasRole('baron')){c[0]-=2;c[1]+=2;}
     if(hasRole('fanggu')){c[0]--;c[1]++;}
@@ -51,12 +53,13 @@
   function death(s,id,reason='说书人裁定') {
     const p=player(s,id);if(!p||!p.alive)throw Error('该玩家已经死亡。');
     root.ClockEffects?.sync(s);
-    if(root.ClockEffects?.abilityRid(s,p)==='poppygrower'&&root.ClockEffects.active(s,p))s.poppyRecognitionPending=true;
+    if(root.ClockEffects?.abilityRid(s,p)==='poppygrower'&&root.ClockEffects.active(s,p)&&!root.ClockEffects.simulated(s,p))s.poppyRecognitionPending=true;
     p.alive=false;p.ghost=true;log(s,`${p.name} 死亡`,'死亡',reason);
   }
   function next(s) {
     if(s.winner)throw Error('本局已结束。');
     if(s.vote)throw Error('请先结算或取消当前提名。');
+    if(s.phase==='night'&&s.round===1&&s.hostageSetup&&!s.hostageSetup.resolved)throw Error('请先完成首夜人质选定，再结束首夜。');
     root.ClockAdvisor?.checkpoint(s);
     if(s.phase==='setup'){s.phase='night';s.round=1;root.ClockAdvisor?.capture(s,true);}
     else if(s.phase==='night'){s.phase='day';s.executed='';s.block=null;}
@@ -67,7 +70,7 @@
   function night(s) {
     if(s.phase!=='night')return [];
     const list=[];
-    const poppy=s.players.some(p=>root.ClockEffects?.abilityRid(s,p)==='poppygrower'&&root.ClockEffects.active(s,p));
+    const poppy=s.players.some(p=>root.ClockEffects?.abilityRid(s,p)==='poppygrower'&&root.ClockEffects.active(s,p)&&!root.ClockEffects.simulated(s,p));
     if(poppy&&s.round===1&&!s.completed.includes('minion-info')&&!s.nightRecords.some(x=>x.key==='minion-info'))s.poppyBlocked=true;
     const hideRecognition=s.poppyBlocked&&!s.poppyRecognitionDone;
     if(root.CLOCK_DATA?.nightFlow){
@@ -79,8 +82,10 @@
     }
     if(hideRecognition){for(let i=list.length-1;i>=0;i--){if(list[i].key==='minion-info')list.splice(i,1);else if(list[i].key==='demon-info'){list[i].guide=list[i].ability='罂粟生效：只展示三个不在场的善良伪装角色，不告知爪牙或恶魔名单；没有邪恶互认环节。';list[i].condition='罂粟 · 只给恶魔伪装';}}}
     if(s.poppyRecognitionPending&&!s.poppyRecognitionDone)list.push({key:'poppy-recognition',pid:'',name:'罂粟死亡 · 邪恶互认',order:15,guide:'健康罂粟死亡：今晚让恶魔与爪牙互相认识，指出恶魔及所有爪牙。',ability:'恢复邪恶互认，仅处理一次。',condition:'健康罂粟死亡触发'});
+    if(s.round===1&&s.hostageSetup&&!s.hostageSetup.resolved){const r=role(s,s.hostageSetup.role);list.push({key:'hostage-setup',pid:'',name:'人质先生 · 首夜选定人质',order:r?.firstNight||8,guide:'初始抽牌全部保留镇民身份。叫醒所有爪牙，让他们秘密选择一名存活的善良玩家；选中座位后确认，此时该玩家才转为邪恶并成为人质先生。罂粟种植者生效时由说书人决定，不进行爪牙互认。',ability:r?.ability||'',condition:'首夜 · 必须选择一名善良玩家'});}
     s.players.forEach(p=>{
       const actual=role(s,p.role),r=role(s,p.shownRole||p.role);if(!r)return;
+      if(s.round===1&&s.hostageSetup?.resolved&&actual?.name==='人质先生')return;
       const roleKey=root.ClockEffects?.identity(r)||r.id;
       const first=s.round===1||root.ClockEffects?.needsFirst(s,p,r);
       const order=first?r.firstNight:r.otherNight;
@@ -94,6 +99,10 @@
   function complete(s,key,targets=[],result='',skipped=false) {
     const item=night(s).find(x=>x.key===key);if(!item)throw Error('该行动已不在当前夜序中。');
     if(s.completed.includes(key))throw Error('该行动已完成。');
+    if(key==='hostage-setup'){
+      const target=player(s,targets[0]);if(skipped||targets.length!==1||!target?.alive||target.team!=='good')throw Error('人质首夜必须选择一名存活的善良玩家。');
+      const originalRole=target.role;assign(s,target.id,s.hostageSetup.role,'首夜爪牙选定人质');Object.assign(s.hostageSetup,{resolved:true,target:target.id,originalRole});
+    }
     s.completed.push(key);
     if(key==='poppy-recognition'){s.poppyRecognitionPending=false;s.poppyRecognitionDone=true;}
     s.nightRecords.push({phase:label(s),key,pid:item.pid,targets,result,skipped});
