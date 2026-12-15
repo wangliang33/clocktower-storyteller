@@ -3,6 +3,10 @@
 @media(max-width:420px){.balance-heading{font-size:11px;flex-wrap:wrap}.balance-heading>span{order:3;width:100%;text-align:center}.compact .balance-heading>span{order:0;width:auto;font-size:10px}.balance-heading b{font-size:16px}}
 .board-heading>div:first-child:has(.board-balance){flex:1;min-width:0}.board-balance .balance-meter.compact{padding:1px 0 0}.board-balance .balance-track{height:3px;margin:2px 0 0}.board-balance .balance-heading{line-height:14px}.board-balance .balance-heading b{font-size:11px}@media(max-width:700px){.board-heading>div:first-child:has(.board-balance){flex-basis:100%}.board-heading:has(.board-balance){flex-wrap:wrap}}
 .advisor-nav,.advisor-actions {display:flex; flex-wrap:wrap; gap:6px; margin:12px 0;}
+.trae-setup {padding:12px 0;margin-bottom:16px;border-bottom:1px solid #b7c4bc;}
+.trae-setup h3 {margin:0 0 8px;}
+.trae-setup p {line-height:1.65;overflow-wrap:anywhere;}
+.trae-setup [data-action=advisor-enable-trae] {background:#244c40;color:#fff;}
 .advisor-nav button[aria-pressed=true] {background:#203d38;color:#fff;}
 .advisor h3 {margin:24px 0 8px;font-size:15px;}
 .advisor p {line-height:1.6;}

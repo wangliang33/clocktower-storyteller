@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
+import {findTraeCLI,traeModel} from './trae-model.mjs';
 
 export const ROOT=path.dirname(fileURLToPath(import.meta.url));
 export const PRESETS={doubao:{label:'豆包 · 火山方舟',endpoint:'https://ark.cn-beijing.volces.com/api/v3',model:''},deepseek:{label:'DeepSeek',endpoint:'https://api.deepseek.com',model:'deepseek-flash'},openai:{label:'GPT · OpenAI',endpoint:'https://api.openai.com/v1',model:''},custom:{label:'兼容接口 / 本地模型',endpoint:'http://127.0.0.1:11434/v1',model:''}};
@@ -11,7 +12,7 @@ export const SYSTEM='你是血染钟楼说书人顾问。请用中文，引用�
 export const CHAT_SYSTEM=SYSTEM+' 根据用户问题对话。当前快照是事实依据，历史回答可能已过时，不得作为本局事实。博学者每组两句话一真一假，分别说明真假依据；没有足够事实时明确说明，不得编造行动。区分真实角色与认知角色，检查中毒醉酒及特殊认定。请返回 JSON 对象：text 为给说书人的完整中文回答；playerInfo 为可直接展示给玩家的一组信息（不含真假标签、依据、秘密身份或其他组），无适合展示的信息时为空字符串。不要把说书人解释混入 playerInfo。';
 const digest=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const readJSON=(p,fallback)=>{try{return JSON.parse(fs.readFileSync(p,'utf8'));}catch{return fallback;}};
-export function startServer({port=Number(process.env.PORT)||8767,open=false,localDir=path.join(ROOT,'.local')}={}){
+export function startServer({port=Number(process.env.PORT)||8767,open=false,localDir=path.join(ROOT,'.local'),trae=traeModel,findTrae=findTraeCLI}={}){
   fs.mkdirSync(localDir,{recursive:true,mode:0o700});
   fs.chmodSync(localDir,0o700);
   const token=crypto.randomBytes(32).toString('hex'),configPath=path.join(localDir,'models.json');
@@ -19,8 +20,9 @@ export function startServer({port=Number(process.env.PORT)||8767,open=false,loca
   const chatRequests=new Map();
   const replyFields=(text,playerInfo='')=>{try{const v=JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g,''));if(typeof v.text==='string'&&v.text.trim())return {text:v.text.slice(0,24000),playerInfo:typeof v.playerInfo==='string'?v.playerInfo.slice(0,4000):''};}catch{}return {text,playerInfo};};
   const save=(p,v)=>{const tmp=p+'.tmp';fs.writeFileSync(tmp,JSON.stringify(v,null,2),{mode:0o600});fs.chmodSync(tmp,0o600);fs.renameSync(tmp,p);};
-  const publicConfig=()=>({provider:config.provider,presets:PRESETS,profiles:Object.fromEntries(Object.entries(config.profiles).map(([k,v])=>[k,{endpoint:v.endpoint,model:v.model,hasKey:!!v.apiKey}]))});
+  const publicConfig=()=>({provider:config.provider,trae:{installed:!!findTrae(),enabled:config.provider==='trae'},presets:PRESETS,profiles:Object.fromEntries(Object.entries(config.profiles).map(([k,v])=>[k,{endpoint:v.endpoint,model:v.model,hasKey:!!v.apiKey}]))});
   async function model(messages){
+    if(config.provider==='trae')return trae(messages);
     const p=config.profiles[config.provider];if(!p?.model||!p.endpoint)throw Error('请先保存模型 ID 和接口地址。');
     if(!p.apiKey&&config.provider!=='custom')throw Error('请填写自己的 API Key。');
     const url=new URL(p.endpoint);if(url.username||url.password||url.search||url.hash)throw Error('接口地址不能包含密码、查询参数或片段。');
@@ -47,6 +49,10 @@ export function startServer({port=Number(process.env.PORT)||8767,open=false,loca
         if(req.headers['x-clock-token']!==token)return send(403,{error:'请刷新页面连接本机服务'});
         let body={};if(req.method==='POST'){if(!req.headers['content-type']?.startsWith('application/json'))return send(415,{error:'需使用 JSON'});let raw='',bytes=0;for await(const chunk of req){bytes+=chunk.length;if(bytes>1024*1024)return send(413,{error:'请求超过 1 MB'});raw+=chunk;}try{body=JSON.parse(raw);}catch{return send(400,{error:'JSON 格式错误'});}}
         if(route==='/api/config'&&req.method==='GET')return send(200,publicConfig());
+        if(route==='/api/trae-enable'&&req.method==='POST'){
+          if(busy)return send(429,{error:'已有模型请求进行中，请稍后'});
+          busy=true;try{await trae([{role:'user',content:'这是连接测试，请只回复：连接成功。'}]);config={...config,provider:'trae'};save(configPath,config);return send(200,publicConfig());}finally{busy=false;}
+        }
         if(route==='/api/config'&&req.method==='POST'){
           if(!PRESETS[body.provider])throw Error('请选择支持的模型提供方');
           const old=config.profiles[body.provider]||{};

@@ -28,6 +28,7 @@ with sync_playwright() as pw:
     assert page.locator('.advisor-table tbody tr').count()>=10
     assert page.evaluate('document.documentElement.scrollHeight<=innerHeight+1')
     page.locator('[data-action=advisor-settings]').click()
+    page.get_by_text('高级：使用自己的 API / 本地模型',exact=True).click()
     page.wait_for_function('document.querySelector("#advisor-provider")!==null')
     page.locator('#advisor-provider').select_option('custom')
     page.locator('#advisor-model').fill('test-model')

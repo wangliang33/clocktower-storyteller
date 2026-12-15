@@ -35,7 +35,7 @@ with ZipFile(archive, 'w', ZIP_DEFLATED) as package:
         package.write(HERE / name, 'clocktower/' + name)
     for name in ['preparation-tests.mjs','ability-link-tests.mjs','test_ability_links.py','test_preparations.py','bluffs-tests.mjs','test_bluffs.py','theme.css']:
         package.write(HERE / name, 'clocktower/' + name)
-    for name in ['chat-ui.js','chat.css','chat-tests.mjs','test_chat.py']:
+    for name in ['chat-ui.js','chat.css','chat-tests.mjs','test_chat.py','trae-model.mjs','trae-tests.mjs']:
         package.write(HERE / name, 'clocktower/' + name)
     for name in ['recap.js','recap-draw-tests.mjs','test_recap_drawing.py','test_search.py','test_setup.py','recognition-tests.mjs','test_recognition.py']:
         package.write(HERE / name, 'clocktower/' + name)

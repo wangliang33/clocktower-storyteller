@@ -32,6 +32,7 @@ with sync_playwright() as pw:
     page.locator('.advisor-error').filter(has_text='请先保存模型').wait_for()
     assert page.locator('#chat-question').input_value()=='未配置模型时的问题'
     page.locator('[data-action=advisor-settings]').click()
+    page.get_by_text('高级：使用自己的 API / 本地模型',exact=True).click()
     page.locator('#advisor-provider').select_option('custom')
     page.locator('#advisor-endpoint').fill('http://127.0.0.1:'+str(fixture.server_port)+'/v1')
     page.locator('#advisor-model').fill('fixture')
