@@ -88,10 +88,18 @@
       body.insertAdjacentHTML('beforeend',`<p class="gap"><a href="https://ran.dogyupi.com/roles/${encodeURIComponent(r.sourceId||r.id)}" target="_blank" rel="noopener">参考站角色原文 ↗</a></p>`);
     }
   }
-  function catalog(){
-    const data=root.CLOCK_DATA,query=catalogQuery.toLowerCase(),items=data.catalog.filter(x=>([x.name,x.author,x.category,x.subcategory,x.slug].join(' ')).toLowerCase().includes(query));
+  function updateCatalog(){
+    const query=catalogQuery.toLowerCase(),items=root.CLOCK_DATA.catalog.filter(x=>([x.name,x.author,x.category,x.subcategory,x.slug].join(' ')).toLowerCase().includes(query));
     catalogPage=Math.min(catalogPage,Math.max(0,Math.ceil(items.length/30)-1));
-    show('剧本资料库 · 本地完整归档',`<div class="source-stats"><div><strong>${data.manifest.officialRoles}</strong><span>官方角色</span></div><div><strong>${data.manifest.extensionRoles}</strong><span>角色集新增角色</span></div><div><strong>${data.manifest.archivedScripts}</strong><span>剧本 / 角色集归档</span></div></div><label class="field gap">搜索名称、作者、分类<input id="catalog-search" value="${esc(catalogQuery)}" placeholder="例如 暗流 / 奥德赛 / 作者"></label><p class="tiny muted gap">找到 ${items.length} 项 · 第 ${catalogPage+1} / ${Math.max(1,Math.ceil(items.length/30))} 页。详细角色、夜序、规则已经存到本机；原站剧本图片保留来源链接。</p><div class="catalog-list gap">${items.slice(catalogPage*30,catalogPage*30+30).map(x=>`<button data-action="catalog-detail" data-slug="${esc(x.slug)}"><div><h3>${esc(x.name)}</h3><p>${esc(x.author||'作者未署名')} · ${x.role_count||0} 角色 · ${esc(x.player_count||x.kind||'')}</p><small>${esc(x.category||'')}${x.subcategory?' / '+esc(x.subcategory):''}</small></div><span>查看 →</span></button>`).join('')}</div>`,btn('catalog-prev','上一页',catalogPage?'':'disabled')+btn('catalog-next','下一页',(catalogPage+1)*30<items.length?'':'disabled')+btn('close-modal','关闭'));
+    $('#catalog-count').textContent=`找到 ${items.length} 项 · 第 ${catalogPage+1} / ${Math.max(1,Math.ceil(items.length/30))} 页。详细角色、夜序、规则已经存到本机；原站剧本图片保留来源链接。`;
+    $('.catalog-list').innerHTML=items.slice(catalogPage*30,catalogPage*30+30).map(x=>`<button data-action="catalog-detail" data-slug="${esc(x.slug)}"><div><h3>${esc(x.name)}</h3><p>${esc(x.author||'作者未署名')} · ${x.role_count||0} 角色 · ${esc(x.player_count||x.kind||'')}</p><small>${esc(x.category||'')}${x.subcategory?' / '+esc(x.subcategory):''}</small></div><span>查看 →</span></button>`).join('')||'<p class="muted">没有匹配的剧本。</p>';
+    $('[data-action="catalog-prev"]').disabled=!catalogPage;
+    $('[data-action="catalog-next"]').disabled=(catalogPage+1)*30>=items.length;
+  }
+  function catalog(){
+    const data=root.CLOCK_DATA;
+    show('剧本资料库 · 本地完整归档',`<div class="source-stats"><div><strong>${data.manifest.officialRoles}</strong><span>官方角色</span></div><div><strong>${data.manifest.extensionRoles}</strong><span>角色集新增角色</span></div><div><strong>${data.manifest.archivedScripts}</strong><span>剧本 / 角色集归档</span></div></div><label class="field gap">搜索名称、作者、分类<input id="catalog-search" value="${esc(catalogQuery)}" placeholder="例如 仲夏夜之梦 / 圣诞夜惊魂 / 作者"></label><p id="catalog-count" class="tiny muted gap"></p><div class="catalog-list gap"></div>`,btn('catalog-prev','上一页')+btn('catalog-next','下一页')+btn('close-modal','关闭'));
+    updateCatalog();
   }
   function scriptRoles(detail,s=B()?.state()||E.create()){
     const seen=new Set(),out=[];out.unresolved=[];out.extras=[];
@@ -155,6 +163,8 @@
     }catch(error){fail(error.message);}
   },true);
   document.addEventListener('change',event=>{if(event.target.id==='draw-scope'){collect();bagDraft=[];renderSettings();}else if(event.target.matches('[data-simple],[data-bag]')){collect();updateCandidates();}});
-  document.addEventListener('input',event=>{if(event.target.id==='catalog-search'){catalogQuery=event.target.value;catalogPage=0;const position=event.target.selectionStart;catalog();$('#catalog-search').focus();$('#catalog-search').setSelectionRange(position,position);}});
+  function searchCatalog(event){if(event.target.id!=='catalog-search'||event.isComposing)return;catalogQuery=event.target.value;catalogPage=0;updateCatalog();}
+  document.addEventListener('input',searchCatalog);
+  document.addEventListener('compositionend',searchCatalog);
   root.ClockDraw={renderPrivate,enhance,enhanceModal,settings,prepared,scriptRoles};
 })(window);

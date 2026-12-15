@@ -75,6 +75,8 @@
     }catch(err){const el=$('#flow-error');if(el)el.textContent=err.message;else B().toast(err.message);}
   },true);
   document.addEventListener('change',event=>{if(!['flow-role-scope','flow-role1','flow-role2','flow-secondary','flow-zero','flow-option','flow-outcome','flow-override'].includes(event.target.id))return;const x=current();if(!x)return;const c=collect(x);if(event.target.id==='flow-outcome')c.manualOutcome=true;if(event.target.id==='flow-role-scope')c.roleScope=event.target.value;if(event.target.id==='flow-zero'&&c.zero){c.targets=[];c.role1='';}B().mutate(s=>Q.save(s,c));});
-  document.addEventListener('input',event=>{const x=current();if(!x)return;if(['flow-result','flow-reason'].includes(event.target.id)){const c=collect(x);if(event.target.id==='flow-result')c.manualResult=true;else c.manualReason=true;Q.save(x.s,c);B().persist();}if(event.target.id==='flow-role-search'){const c=collect(x);c.roleSearch=event.target.value;Q.save(x.s,c);B().persist();const node=$('#flow-role1');if(node)node.innerHTML=roleOptions(x.s,c,x.plan.steps[c.index],'role1');}});
+  function searchFlowRoles(event){if(event.target.id!=='flow-role-search'||event.isComposing)return;const x=current();if(!x)return;const c=collect(x);c.roleSearch=event.target.value;Q.save(x.s,c);B().persist();const field=x.plan.steps[c.index].type==='role2'?'role2':'role1',node=$('#flow-'+field);if(node)node.innerHTML=roleOptions(x.s,c,x.plan.steps[c.index],field);}
+  document.addEventListener('compositionend',searchFlowRoles);
+  document.addEventListener('input',event=>{const x=current();if(!x)return;if(['flow-result','flow-reason'].includes(event.target.id)){const c=collect(x);if(event.target.id==='flow-result')c.manualResult=true;else c.manualReason=true;Q.save(x.s,c);B().persist();}searchFlowRoles(event);});
   root.ClockFlowUI={enhance,statusNotice};
 })(window);
