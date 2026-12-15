@@ -21,7 +21,7 @@
     else if(k==='courtier')a=[roleStep('记录侍臣选择的角色，不在场也消耗能力。'),step('secondary','选择匹配玩家','如果该角色有多名，只选择其中一名；无人匹配可留空。',{pool:'role',optional:true,effect:'courtier'})];
     else if(k==='sweetheart')a=[ack('确认心上人死亡','心上人死亡时触发；必须已经标记死亡。'),targets(1,'由说书人指定一名持续醉酒的玩家。',{effect:'sweetheart'})];
     else if(k==='puzzlemaster')a=night?[targets(1,'记录解谜大师猜测的醉酒者。'),information('猜对时告知真实恶魔，猜错时给出错误的恶魔；醉毒情况由说书人裁定。')]:[targets(1,'初始指定一名持续醉酒玩家。',{effect:'puzzlemaster'})];
-    else if(k==='fortuneteller')a=night?[targets(2,'记录占卜师选择的两名玩家。'),information('恶魔或红鲱鱼命中时通常给“是”，否则给“否”；错误识别与醉毒由说书人核对。')]:[targets(1,'预设一名善良红鲱鱼玩家。',{good:true,effect:'red-herring'})];
+    else if(k==='fortuneteller')a=night?[targets(2,'记录占卜师选择的两名玩家。'),information('清醒时：命中恶魔或有效红鲱鱼给“是”，否则给“否”。醉毒默认给相反结果，可手动改回；特殊认定另行核对。')]:[targets(1,'预设一名善良红鲱鱼玩家。',{good:true,effect:'red-herring'})];
     else if(['washerwoman','librarian','investigator'].includes(k))a=[targets(2,k==='librarian'?'选择两名玩家；如展示“没有外来者”，勾选下方选项，无需选人。':'选择要展示的两名玩家，再选择其中一人的对应类别角色。',{zero:k==='librarian'}),roleStep('选择要展示的对应类别角色。',{team:k==='washerwoman'?'townsfolk':k==='librarian'?'outsider':'minion'}),information()];
     else if(k==='noble')a=[targets(3,'清醒贵族的三人信息恰好一人邪恶；可包含自己。'),information()];
     else if(k==='grandmother')a=first?[targets(1,'选择一名善良孙辈。',{good:true,effect:'grandchild'}),information('展示孙辈玩家及他的角色。')]:[judge('核对孙辈是否被恶魔杀死；如是，祖母也死亡。',{outcome:'grandmother'})];
@@ -79,10 +79,11 @@
     const actor=E.player(s,c.actor),actual=E.role(s,E.player(s,c.targets?.[0])?.role),kind=F.identity(E.role(s,c.role));
     if(kind==='dreamer'&&actor&&!F.impaired(s,actor)&&!['lunatic','drunk'].includes(F.rid(s,actor))&&!c.override&&actual){if(['townsfolk','outsider'].includes(actual.team))c.role1=actual.id;else if(['minion','demon'].includes(actual.team))c.role2=actual.id;}
     const r=E.role(s,c.role1),text=F.identity(E.role(s,c.role))==='amnesiac'&&r?`说书人设计：按${r.name}能力操作。${r.ability}`:F.displayInfo(s,c.actor,{...c,actorRole:c.role});
-    if(force||!c.result||c.result===c.autoResult){if(text){c.result=text;c.autoResult=text;}else if(c.result===c.autoResult){c.result='';c.autoResult='';}}
+    if(force)c.manualResult=false;
+    if(force||!c.manualResult&&(!c.result||c.result===c.autoResult)){if(text){c.result=text;c.autoResult=text;}else if(c.result===c.autoResult){c.result='';c.autoResult='';}}
     return c;
   }
-  function infoPolicy(s,c){const p=E.player(s,c.actor),kind=F.identity(E.role(s,c.role)),reasons=[];if(F.impaired(s,p))reasons.push('中毒 / 醉酒：不能直接把计算结果当作应展示的信息');if(['lunatic','drunk'].includes(F.rid(s,p)))reasons.push('认知覆盖：只展示玩家认知中的信息，不透露真实身份');if(c.override)reasons.push('已启用特殊规则裁定，请核对实际展示内容');if(kind==='savant')reasons.push('博学者的一真一假两条信息需要说书人编写');if(!c.result.trim())reasons.push('现有选择不足以计算具体信息，请按角色规则补充');return {review:reasons.length>0,reasons};}
+  function infoPolicy(s,c){const p=E.player(s,c.actor),kind=F.identity(E.role(s,c.role)),reasons=[];if(F.impaired(s,p))reasons.push('中毒 / 醉酒：可计算的信息默认给错，可手动改为正确；特殊认定需核对');if(['lunatic','drunk'].includes(F.rid(s,p)))reasons.push('认知覆盖：只展示玩家认知中的信息，不透露真实身份');if(c.override)reasons.push('已启用特殊规则裁定，请核对实际展示内容');if(kind==='savant')reasons.push('博学者的一真一假两条信息需要说书人编写');if(!c.result.trim())reasons.push('现有选择不足以计算具体信息，请按角色规则补充');return {review:reasons.length>0,reasons};}
   function beforeStep(s,c){const state=E.copy(s);delete state.actionSessions;delete state.activeAction;const draft=E.copy(c);delete draft.checkpoints;return {state,draft,sessionKeys:Object.keys(s.actionSessions||{})};}
   function compactBefore(before,s){const old=before.state,changes={id:old.id,phase:old.phase,round:old.round},missing=[];for(const key of new Set([...Object.keys(old),...Object.keys(s)])){if(['actionSessions','activeAction','history'].includes(key))continue;if(JSON.stringify(old[key])!==JSON.stringify(s[key])){if(Object.hasOwn(old,key))changes[key]=old[key];else missing.push(key);}}before.history={head:old.history[0]?.id,length:old.history.length,tail:old.history.length>=900?old.history.slice(-100):[]};before.state=changes;before.missing=missing;before.partial=true;}
   function back(s,id){

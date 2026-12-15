@@ -16,7 +16,7 @@
     if(F.rid(s,E.player(s,id))==='amnesiac'&&!E.player(s,id).shownRole){B().closeModal();B().ui().tab='player';B().ui().selected=id;B().render();document.querySelector(`[data-action="flow-open"][data-id="${id}"]`)?.click();return;}
     const saved=s.preparations?.[id],p=E.player(s,id);
     draft=saved&&saved.roleId===p?.role?E.copy(saved):F.suggest(s,id);
-    if(!saved||saved.auto)draft.autoResult=draft.result;
+    if(!saved||saved.auto){if(saved&&F.impaired(s,p))draft.result=F.displayInfo(s,id,draft)||draft.result;draft.autoResult=draft.result;}
     draft.result||='';draft.targets||=[];renderForm();
   }
   function collect(){
@@ -82,7 +82,7 @@
     if(target&&$('.panel'))$('.panel').insertAdjacentHTML('afterbegin',`<div class="effect-panel-tools">${btn('effect-open','角色联动 / 预选技能',`data-id="${esc(target)}"`,'small')}${s.preparations?.[target]?btn('effect-open','查看准备信息',`data-id="${esc(target)}" data-prepare="true"`,'small'):''}</div>`);
   }
   document.addEventListener('change',event=>{
-    if(event.target.matches('[data-effect-target],#effect-role,#effect-zero')){collect();if(draft.mode==='zero'){draft.targets=[];document.querySelectorAll('[data-effect-target]').forEach(n=>n.checked=false);draft.role='';}const text=F.displayInfo(B().state(),actor,draft);if(text&&(!draft.result||draft.result===draft.autoResult)){draft.result=text;draft.autoResult=text;if($('#effect-result'))$('#effect-result').value=text;}}
+    if(event.target.matches('[data-effect-target],#effect-role,#effect-zero')){collect();if(draft.mode==='zero'){draft.targets=[];document.querySelectorAll('[data-effect-target]').forEach(n=>n.checked=false);draft.role='';}const text=F.displayInfo(B().state(),actor,draft);if(text&&!draft.manualResult&&(!draft.result||draft.result===draft.autoResult)){draft.result=text;draft.autoResult=text;if($('#effect-result'))$('#effect-result').value=text;}}
     if(event.target.matches('[data-effect-target]')){collect();const value=draft.secondary;const s=B().state(),type=F.rid(s,E.player(s,actor)),el=$('#effect-secondary');if(el&&['sailor','innkeeper'].includes(type)){el.innerHTML=choices(s,value,x=>(type==='sailor'?[actor,...draft.targets]:draft.targets).includes(x.id));}}
   });
   document.addEventListener('click',event=>{
@@ -104,5 +104,6 @@
       if(a==='effect-remove'){B().mutate(state=>{const p=E.player(state,node.dataset.player);p.statuses=p.statuses.filter(t=>t.id!==node.dataset.token);E.log(state,`${p.name}：删除状态标记`,'状态');});overview();}
     }catch(err){error(err.message);}
   });
+  document.addEventListener('input',event=>{if(event.target.id==='effect-result'&&draft){draft.manualResult=true;draft.auto=false;}});
   root.ClockEffectUI={enhance,open,prep,overview};
 })(window);

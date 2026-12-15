@@ -102,7 +102,7 @@
     shugenja:{title:'修行者 · 最近邪恶方向',count:0,first:true,information:true,help:'得知最近邪恶玩家所在方向；同距时由说书人决定。'}
   };
   function spec(s,id){const p=E.player(s,id);return specs[abilityRid(s,p)]||{title:`${E.role(s,p?.shownRole||p?.role)?.name||'自定义角色'} · 手动能力引导`,count:null,generic:true,help:E.role(s,p?.shownRole||p?.role)?.ability||'依照剧本规则处理。'};}
-  function infoWarning(s,id){const p=E.player(s,id);return impaired(s,p)?'该玩家中毒 / 醉酒：建议不代表应给出的信息，请自行修改。':s.players.some(x=>['spy','recluse'].includes(rid(s,x)))?'在场有间谍 / 隐士：以下按真实角色计算，错误识别由说书人裁定。':'以下按真实阵营与角色计算；特殊错误识别、角色互动由说书人核对。';}
+  function infoWarning(s,id){const p=E.player(s,id);return impaired(s,p)?'该玩家中毒 / 醉酒：可计算的信息默认给错；说书人可手动改为正确，特殊认定需另行核对。':s.players.some(x=>['spy','recluse'].includes(rid(s,x)))?'在场有间谍 / 隐士：以下按真实角色计算，错误识别由说书人裁定。':'以下按真实阵营与角色计算；特殊错误识别、角色互动由说书人核对。';}
   const shuffled=a=>[...a].sort(()=>Math.random()-.5);
   function bluffCandidates(s,all=false){
     const occupied=new Set(s.players.flatMap(p=>[p.role,p.shownRole]).filter(Boolean).map(id=>identity(E.role(s,id))));
@@ -138,7 +138,24 @@
       s.preparations[p.id]={...c,roleId:p.role,abilityRole:p.shownRole||p.role,phase:E.label(s),auto:true,signature};
     }
   }
-  function displayInfo(s,id,c){
+  function misleadingInfo(s,id,c,text){
+    const p=E.player(s,id);if(!p||!impaired(s,p)||!text)return text;
+    const type=identity(E.role(s,c.actorRole||p.shownRole||p.role)),ids=c.targets||[],role=E.role(s,c.actorRole?c.role1:c.role1||c.role),role2=E.role(s,c.role2),actual=E.role(s,E.player(s,ids[0])?.role);
+    const alternate=(excluded,team)=>E.getRoles(s).filter(r=>['townsfolk','outsider','minion','demon'].includes(r.team)&&(!team||r.team===team)&&!excluded.includes(identity(r))).sort((a,b)=>Number(E.inScript(s,b))-Number(E.inScript(s,a)))[0];
+    if(type==='fortuneteller'&&['是','否'].includes(text))return text==='是'?'否':'是';
+    if(['chef','clockmaker','empath'].includes(type)&&/^\d+$/.test(text)){const max=type==='empath'?2:type==='clockmaker'?Math.floor(s.players.length/2):s.players.length;return String(type==='clockmaker'?Number(text)%max+1:(Number(text)+1)%(max+1));}
+    if(type==='shugenja')return text==='顺时针'?'逆时针':text==='逆时针'?'顺时针':'';
+    if(['washerwoman','librarian','investigator'].includes(type)){
+      if(ids.length===2&&role&&ids.some(x=>rid(s,E.player(s,x))===identity(role))){const fake=alternate(ids.map(x=>rid(s,E.player(s,x))),role.team);return fake?`${names(s,ids)}；其中一人是${fake.name}`:'';}
+    }
+    if(['grandmother','ravenkeeper','harlot'].includes(type)&&actual){const fake=alternate([identity(actual)]);return fake?`${names(s,ids)} · ${fake.name}`:'';}
+    if(type==='dreamer'&&ids.length&&role&&role2&&actual){const excluded=[identity(actual)];let a=role,b=role2;if(identity(a)===identity(actual))a=alternate(excluded,a.team);if(identity(b)===identity(actual))b=alternate(excluded,b.team);return a&&b?`${names(s,ids)}；角色是${a.name}或${b.name}`:'';}
+    if(type==='godfather'&&s.round<=1){const outsiders=s.players.filter(x=>E.role(s,x.role)?.team==='outsider');if(outsiders.length)return '在场的外来者角色：无';const fake=alternate([], 'outsider');return fake?`在场的外来者角色：${fake.name}`:'';}
+    if(type==='beggar'&&ids.length)return `${names(s,ids)}的阵营是${E.player(s,ids[0])?.team==='evil'?'善良':'邪恶'}`;
+    return text;
+  }
+  function displayInfo(s,id,c){return misleadingInfo(s,id,c,correctInfo(s,id,c));}
+  function correctInfo(s,id,c){
     const type=identity(E.role(s,c.actorRole||E.player(s,id)?.shownRole||E.player(s,id)?.role)),ids=c.targets||[],role=E.role(s,c.actorRole?c.role1:c.role1||c.role),role2=E.role(s,c.role2);
     if(['washerwoman','librarian','investigator'].includes(type))return (c.zero||c.mode==='zero')&&type==='librarian'?'没有外来者':ids.length===2&&role?`${names(s,ids)}；其中一人是${role.name}`:'';
     if(['grandmother','ravenkeeper','harlot'].includes(type))return ids.map(x=>`${names(s,[x])} · ${E.role(s,E.player(s,x)?.role)?.name||'未分配角色'}`).join('、');
@@ -156,23 +173,23 @@
     if(type==='noble')return ids.length===3?`${names(s,ids)}；其中恰好一人是邪恶玩家`:'';
     if(type==='knight')return ids.length===2?`${names(s,ids)}；两人都不是恶魔`:'';
     if(type==='steward')return ids.length?`${names(s,ids)}是善良玩家`:'';
-    if(type==='fortuneteller')return ids.length===2?(ids.some(x=>E.role(s,E.player(s,x)?.role)?.team==='demon'||E.player(s,x)?.statuses.some(t=>t.text.includes('红鲱鱼')))?'是':'否'):'';
-    if(['chef','clockmaker','empath','shugenja'].includes(type))return suggest(s,id).result;
+    if(type==='fortuneteller')return ids.length===2?(ids.some(x=>E.role(s,E.player(s,x)?.role)?.team==='demon'||E.player(s,x)?.statuses.some(t=>!t.suspended&&t.text.includes('红鲱鱼')))?'是':'否'):'';
+    if(['chef','clockmaker','empath','shugenja'].includes(type))return suggest(s,id,true).result;
     if(type==='savant')return '';
     const parts=[ids.length?'选定玩家：'+names(s,ids):'',role?'选定角色：'+role.name:'',role2?'另一个角色：'+role2.name:'',c.secondary?'联动玩家：'+names(s,[c.secondary]):'',c.option?'所选效果：'+c.option:'',c.outcome?'裁定结果：'+c.outcome:'',c.tokenText?'提醒：'+c.tokenText:''].filter(Boolean);
     return parts.join('；');
   }
-  function suggest(s,id){
+  function suggest(s,id,truthful=false){
     const p=E.player(s,id),type=abilityRid(s,p),all=s.players,good=all.filter(x=>x.team==='good'),evil=all.filter(x=>x.team==='evil');
     const out={targets:[],secondary:'',role:'',result:'',mode:'normal'};
     if(type==='amnesiac'){const candidates=E.getRoles(s).filter(r=>['townsfolk','outsider'].includes(r.team)&&!['amnesiac','philosopher','drunk'].includes(identity(r)));const chosen=candidates.find(r=>identity(r)==='dreamer')||candidates[0];if(chosen){out.role=chosen.id;out.result=`说书人设计：按${chosen.name}能力操作。${chosen.ability}`;}}
-    else if(type==='noble'){out.targets=[...shuffled(good).slice(0,2),...shuffled(evil).slice(0,1)].map(x=>x.id);}
+    else if(type==='noble'){out.targets=(!truthful&&impaired(s,p)&&good.length>=3?shuffled(good).slice(0,3):[...shuffled(good).slice(0,2),...shuffled(evil).slice(0,1)]).map(x=>x.id);}
     else if(['washerwoman','librarian','investigator'].includes(type)){
       const team=specs[type].roleTeam,match=shuffled(all.filter(x=>E.role(s,x.role)?.team===team))[0];
       if(match){out.targets=[match,...shuffled(all.filter(x=>x!==match)).slice(0,1)].map(x=>x.id);out.role=match.role;}
-      else if(type==='librarian'){out.mode='zero';out.result='没有外来者';}
-    }else if(type==='knight')out.targets=shuffled(all.filter(x=>E.role(s,x.role)?.team!=='demon')).slice(0,2).map(x=>x.id);
-    else if(['steward','grandmother','fortuneteller'].includes(type))out.targets=shuffled(good).slice(0,1).map(x=>x.id);
+      else if(type==='librarian'){const fake=!truthful&&impaired(s,p)?E.getRoles(s).filter(r=>r.team==='outsider').sort((a,b)=>Number(E.inScript(s,b))-Number(E.inScript(s,a)))[0]:null;if(fake){out.targets=shuffled(all).slice(0,2).map(x=>x.id);out.role=fake.id;}else{out.mode='zero';out.result='没有外来者';}}
+    }else if(type==='knight'){const demon=all.find(x=>E.role(s,x.role)?.team==='demon');out.targets=(!truthful&&impaired(s,p)&&demon?[demon,...shuffled(all.filter(x=>x!==demon)).slice(0,1)]:shuffled(all.filter(x=>E.role(s,x.role)?.team!=='demon')).slice(0,2)).map(x=>x.id);}
+    else if(['steward','grandmother','fortuneteller'].includes(type))out.targets=shuffled(type==='steward'&&!truthful&&impaired(s,p)?evil:good).slice(0,1).map(x=>x.id);
     else if(type==='chef'){out.result=String(all.reduce((n,x,i)=>n+(x.team==='evil'&&all[(i+1)%all.length].team==='evil'?1:0),0));}
     else if(type==='empath'){
       const i=all.indexOf(p),neighbors=[];
@@ -189,7 +206,8 @@
     else if(type==='bountyhunter')out.targets=shuffled(all.filter(x=>E.role(s,x.role)?.team==='townsfolk')).slice(0,1).map(x=>x.id);
     else if(type==='puzzlemaster')out.targets=shuffled(all).slice(0,1).map(x=>x.id);
     if(!out.result&&out.targets.length)out.result=names(s,out.targets)+(out.role?'；其中一人是'+E.role(s,out.role)?.name:type==='grandmother'?'；角色：'+E.role(s,E.player(s,out.targets[0]).role)?.name:'');
-    if(['noble','knight','steward'].includes(type))out.result=displayInfo(s,id,out)||out.result;
+    if(['noble','knight','steward'].includes(type))out.result=correctInfo(s,id,out)||out.result;
+    if(!truthful)out.result=misleadingInfo(s,id,out,out.result);
     return out;
   }
   function validateChoice(s,id,c,prepare=false){
