@@ -3,7 +3,7 @@
   const copy = x => JSON.parse(JSON.stringify(x));
   const counts = {5:[3,0,1,1],6:[3,1,1,1],7:[5,0,1,1],8:[5,1,1,1],9:[5,2,1,1],10:[7,0,2,1],11:[7,1,2,1],12:[7,2,2,1],13:[9,0,3,1],14:[9,1,3,1],15:[9,2,3,1]};
   const label = s => s.phase === 'setup' ? '布置' : `第 ${s.round} ${s.phase === 'night' ? '夜' : '天'}`;
-  const create = (n=10, script='tb', names=[]) => ({version:1,id:Date.now().toString(36),title:'未命名的钟楼',script,customRoles:[],players:Array.from({length:n},(_,i)=>({id:'p'+(i+1),name:names[i]||`${i+1} 号玩家`,role:'',shownRole:'',team:'good',alive:true,ghost:true,statuses:[],note:'',used:false,retained:false})),phase:'setup',round:0,completed:[],nightRecords:[],history:[],note:'',bluffs:[],nominations:[],vote:null,block:null,executed:'',demo:false,layout:'circle',winner:null});
+  const create = (n=10, script='tb', names=[]) => ({version:1,id:Date.now().toString(36),title:'未命名的钟楼',script,customRoles:[],players:Array.from({length:n},(_,i)=>({id:'p'+(i+1),name:names[i]||`${i+1}号玩家`,role:'',shownRole:'',team:'good',alive:true,ghost:true,statuses:[],note:'',used:false,retained:false})),phase:'setup',round:0,completed:[],nightRecords:[],history:[],note:'',bluffs:[],nominations:[],vote:null,block:null,executed:'',demo:false,layout:'circle',winner:null});
   const getRoles = s => {
     const byId=new Map((root.CLOCK_DATA?.roles||root.BASE_ROLES||[]).map(r=>[r.id,r]));
     for(const r of s.customRoles||[])if(!byId.has(r.id)||s.script==='custom')byId.set(r.id,r);
@@ -11,6 +11,7 @@
   };
   const role = (s,id) => {const all=getRoles(s),key=root.CLOCK_DATA?.aliases[id]||id,direct=all.find(r=>r.id===key);if(direct||typeof key!=='string')return direct;const norm=x=>String(x).toLowerCase().replace(/[^a-z0-9]/g,'');return all.find(r=>norm(r.id)===norm(key));};
   const player = (s,id) => s.players.find(p=>p.id===id);
+  const playerName = (s,p) => {if(!p)return '未知玩家';const seat=s.players.indexOf(p)+1,name=String(p.name||'').trim();return `${seat}号玩家`+(!name||/^\d+\s*号(?:玩家)?$/.test(name)?'':`（${name}）`);};
   const inScript = (s,r) => r.edition===s.script||(root.CLOCK_DATA?.editions.find(e=>e.id===s.script)?.roles||[]).some(id=>(root.CLOCK_DATA?.aliases[id]||id)===r.id);
   const alive = s => s.players.filter(p=>p.alive && role(s,p.role)?.team!=='traveler').length;
   const expected = s => {
@@ -42,6 +43,8 @@
   }
   function death(s,id,reason='说书人裁定') {
     const p=player(s,id);if(!p||!p.alive)throw Error('该玩家已经死亡。');
+    root.ClockEffects?.sync(s);
+    if(root.ClockEffects?.abilityRid(s,p)==='poppygrower'&&root.ClockEffects.active(s,p))s.poppyRecognitionPending=true;
     p.alive=false;p.ghost=true;log(s,`${p.name} 死亡`,'死亡',reason);
   }
   function next(s) {
@@ -57,6 +60,9 @@
   function night(s) {
     if(s.phase!=='night')return [];
     const list=[];
+    const poppy=s.players.some(p=>root.ClockEffects?.abilityRid(s,p)==='poppygrower'&&root.ClockEffects.active(s,p));
+    if(poppy&&s.round===1&&!s.completed.includes('minion-info')&&!s.nightRecords.some(x=>x.key==='minion-info'))s.poppyBlocked=true;
+    const hideRecognition=s.poppyBlocked&&!s.poppyRecognitionDone;
     if(root.CLOCK_DATA?.nightFlow){
       const n=s.players.filter(p=>role(s,p.role)?.team!=='traveler').length;
       root.CLOCK_DATA.nightFlow.forEach(x=>{const order=s.round===1?x.firstNight:x.otherNight;if(order>0&&n>=x.minPlayers)list.push({key:x.id==='minioninfo'?'minion-info':x.id==='demoninfo'?'demon-info':x.id,name:x.id==='demoninfo'?'恶魔信息':x.name,order,pid:'',guide:x.description,condition:'通用流程',ability:x.description});});
@@ -64,6 +70,8 @@
       list.push({key:'minion-info',name:'爪牙互认',order:-2,pid:'',guide:'叫醒所有爪牙，让他们互相认识，并指出恶魔。不要叫醒恶魔。',condition:'首夜 · 至少 7 名非旅行者玩家',ability:'爪牙知道恶魔与其他爪牙。'});
       list.push({key:'demon-info',name:'恶魔信息',order:-1,pid:'',guide:'叫醒恶魔，指出爪牙，并展示三个不在场的善良角色作为伪装。',condition:'首夜 · 至少 7 名非旅行者玩家',ability:'检查三个伪装角色没有实际在场。'});
     }
+    if(hideRecognition){for(let i=list.length-1;i>=0;i--){if(list[i].key==='minion-info')list.splice(i,1);else if(list[i].key==='demon-info'){list[i].guide=list[i].ability='罂粟生效：只展示三个不在场的善良伪装角色，不告知爪牙或恶魔名单；没有邪恶互认环节。';list[i].condition='罂粟 · 只给恶魔伪装';}}}
+    if(s.poppyRecognitionPending&&!s.poppyRecognitionDone)list.push({key:'poppy-recognition',pid:'',name:'罂粟死亡 · 邪恶互认',order:15,guide:'健康罂粟死亡：今晚让恶魔与爪牙互相认识，指出恶魔及所有爪牙。',ability:'恢复邪恶互认，仅处理一次。',condition:'健康罂粟死亡触发'});
     s.players.forEach(p=>{
       const actual=role(s,p.role),r=role(s,p.shownRole||p.role);if(!r)return;
       const roleKey=root.ClockEffects?.identity(r)||r.id;
@@ -80,6 +88,7 @@
     const item=night(s).find(x=>x.key===key);if(!item)throw Error('该行动已不在当前夜序中。');
     if(s.completed.includes(key))throw Error('该行动已完成。');
     s.completed.push(key);
+    if(key==='poppy-recognition'){s.poppyRecognitionPending=false;s.poppyRecognitionDone=true;}
     s.nightRecords.push({phase:label(s),key,pid:item.pid,targets,result,skipped});
     log(s,`${item.name}${item.pid?' · '+player(s,item.pid)?.name:''}：${skipped?'已跳过':'已完成'}`,'夜间行动',`${targets.length?'选择：'+targets.map(id=>player(s,id)?.name).join('、')+'\n':''}${result||'未记录额外信息'}`);
   }
@@ -140,5 +149,5 @@
     root.ClockFlow?.validate(s);
     return copy(s);
   }
-  root.ClockEngine={copy,create,label,getRoles,role,player,alive,expected,inScript,log,assign,status,death,next,night,complete,nominate,toggleVote,finalize,execute,validate,counts};
+  root.ClockEngine={copy,create,label,getRoles,role,player,playerName,alive,expected,inScript,log,assign,status,death,next,night,complete,nominate,toggleVote,finalize,execute,validate,counts};
 })(typeof window!=='undefined'?window:globalThis);

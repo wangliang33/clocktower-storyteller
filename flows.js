@@ -13,7 +13,9 @@
     const r=E.role(s,p.shownRole||p.role),k=roleKey(s,p),first=s.round<=1||F.needsFirst(s,p,r),night=s.phase==='night';
     const wake=ack(night?'叫醒与技能发动':'核对技能发动',`先核对当前状态与触发条件。${night?'叫醒该玩家，按以下能力处理。':''}\n${r.ability}`);
     let a=[],known=true;
-    if(k==='widow')a=[step('grimoire','展示魔典','先给寡妇查看魔典，看完后再进入选择目标。'),targets(1,'线下寡妇指向谁，就在圆桌点对应座位。',{effect:'widow-poison'}),step('knower','选择善良知情者','让寡妇闭眼，再由说书人选择一名善良玩家，告知寡妇在场。死亡善良玩家也可。寡妇自毒时跳过。'),information('只告知“寡妇在场”，不透露谁是寡妇或谁中毒。')];
+    if(k==='preacher')a=[targets(1,'选择一名玩家（可选择死亡玩家）。若其真实角色是爪牙，告知他被传教士选中；历次选中的爪牙在你存活且健康时失去能力。'),judge('确认后自动标记爪牙失去能力，暂停该爪牙产生的毒等效果；传教士死亡或醉毒后恢复。',{outcome:'preacher'}),information('仅向被选中的爪牙告知“传教士选中了你，你失去能力”；非爪牙无需告知。')];
+    else if(k==='poppygrower')a=[ack('取消恶魔与爪牙互认','罂粟存活且健康时，首夜没有恶魔与爪牙互认环节；恶魔仍获得三个伪装角色。若此前已互认，不能收回已知信息。'),ack('核对死亡触发','健康时死亡，当晚安排邪恶互认；死亡时醉毒不触发。中途醉毒不会立即安排互认。')];
+    else if(k==='widow')a=[step('grimoire','展示魔典','先给寡妇查看魔典，看完后再进入选择目标。'),targets(1,'线下寡妇指向谁，就在圆桌点对应座位。',{effect:'widow-poison'}),step('knower','选择善良知情者','让寡妇闭眼，再由说书人选择一名善良玩家，告知寡妇在场。死亡善良玩家也可。寡妇自毒时跳过。'),information('只告知“寡妇在场”，不透露谁是寡妇或谁中毒。')];
     else if(k==='poisoner')a=[targets(1,'记录投毒者在线下指向的玩家。确认后立即显示中毒 token。',{effect:'poison'}),ack('让投毒者闭眼','中毒持续今晚与明天，下次入夜清除。')];
     else if(k==='monk')a=[targets(1,'选择自己以外的一名玩家。',{noSelf:true,effect:'monk-protect'}),ack('让僧侣闭眼','保护只针对恶魔；死亡结算时仍需核对其他影响。')];
     else if(k==='sailor')a=[targets(1,'记录水手选中的存活玩家。',{living:true}),step('secondary','决定谁醉酒','从水手与被选玩家中选择一名。',{pool:'self-target',effect:'sailor-drunk'})];
@@ -71,12 +73,15 @@
     const saved=s.preparations?.[id],seed=saved?.roleId===p.role&&(!saved.abilityRole||saved.abilityRole===(p.shownRole||p.role))&&(!saved.aiCue||saved.phase===E.label(s))&&!saved.done?saved:null;
     return refreshInfo(s,{key,actor:id,role:p.shownRole||p.role,index:0,targets:seed?.targets||[],secondary:seed?.secondary||'',role1:seed?.role||'',role2:'',result:seed?.result||'',autoResult:seed?.auto?seed.result:'',zero:seed?.mode==='zero',option:'',reason:'',override:seed?.override||false,checkpoints:[],done:false,stepVersion:2});
   }
-  function warnings(s,p){const out=[];if(!p)return out;const statuses=p.statuses.filter(t=>!t.suspended);for(const kind of ['poison','drunk']){const found=statuses.filter(t=>F.statusKind(t)===kind);if(found.length)out.push(`${F.kinds[kind]}：${found.map(t=>t.text+(t.source&&E.player(s,t.source)?`（${F.names(s,[t.source])}）`:'')).join('；')}`);}if(E.role(s,p.role)?.name==='酒鬼'&&!out.some(x=>x.startsWith('醉酒')))out.push('醉酒：实际身份为酒鬼，认知角色的能力不会生效。');if(!p.alive)out.push(p.retained?'已死亡，但当前保留能力。':'已死亡，先核对本次死亡触发条件。');if(p.used)out.push('每局一次能力已使用，先核对能否再次发动。');if(s.history.some(h=>h.phase===E.label(s)&&h.type==='特殊规则'&&h.text.startsWith('麻脸巫婆创造恶魔')))out.push('麻脸巫婆本夜创造了恶魔：本夜死亡由说书人决定，请记录实际结果与裁定依据。');return out;}
+  function warnings(s,p){const out=[];if(!p)return out;const statuses=p.statuses.filter(t=>!t.suspended);for(const kind of ['poison','drunk','disabled']){const found=statuses.filter(t=>F.statusKind(t)===kind);if(found.length)out.push(`${F.kinds[kind]}：${found.map(t=>t.text+(t.source&&E.player(s,t.source)?`（${F.names(s,[t.source])}）`:'')).join('；')}`);}if(E.role(s,p.role)?.name==='酒鬼'&&!out.some(x=>x.startsWith('醉酒')))out.push('醉酒：实际身份为酒鬼，认知角色的能力不会生效。');if(!p.alive)out.push(p.retained?'已死亡，但当前保留能力。':'已死亡，先核对本次死亡触发条件。');if(p.used)out.push('每局一次能力已使用，先核对能否再次发动。');if(s.history.some(h=>h.phase===E.label(s)&&h.type==='特殊规则'&&h.text.startsWith('麻脸巫婆创造恶魔')))out.push('麻脸巫婆本夜创造了恶魔：本夜死亡由说书人决定，请记录实际结果与裁定依据。');return out;}
   function nearest(s,id){const at=s.players.findIndex(p=>p.id===id),out=[];for(const dir of [-1,1])for(let n=1;n<s.players.length;n++){const p=s.players[(at+dir*n+s.players.length)%s.players.length];if(E.role(s,p.role)?.team==='townsfolk'){if(!out.includes(p.id))out.push(p.id);break;}}return out;}
-  function blocked(s,p,k){if(F.rid(s,p)==='lunatic'||F.impaired(s,p)&&k!=='beggar')return true;return !p.alive&&!p.retained&&!['sweetheart','ravenkeeper','cannibal','drunk'].includes(k);}
+  function blocked(s,p,k){if(F.disabled(s,p)||F.rid(s,p)==='lunatic'||F.impaired(s,p)&&k!=='beggar')return true;return !p.alive&&!p.retained&&!['sweetheart','ravenkeeper','cannibal','drunk'].includes(k);}
   function token(s,x,label,actor,kind='reminder',life='manual',slot='flow'){return F.mark(s,x,label,actor,kind,life,slot);}
   function refreshInfo(s,c,force=false){
     const actor=E.player(s,c.actor),actual=E.role(s,E.player(s,c.targets?.[0])?.role),kind=F.identity(E.role(s,c.role));
+    if(kind==='preacher'){
+      c.judgement={reason:blocked(s,actor,kind)?'传教士能力当前失效：本次选择不新增失能效果。':actual?.team==='minion'?`${F.names(s,c.targets)}是爪牙：确认后失去能力；其毒等持续效果暂停。`:'目标不是爪牙：不失去能力，也无需告知。'};
+    }
     if(kind==='gambler'){
       const guess=E.role(s,c.role1),choice=(c.targets?.[0]||'')+'|'+F.identity(guess);
       if(c.judgeChoice&&c.judgeChoice!==choice){c.manualOutcome=false;c.manualReason=false;c.outcome='';c.reason='';}c.judgeChoice=choice;
@@ -92,7 +97,7 @@
     if(force||!c.manualResult&&(!c.result||c.result===c.autoResult)){if(text){c.result=text;c.autoResult=text;}else if(c.result===c.autoResult){c.result='';c.autoResult='';}}
     return c;
   }
-  function infoPolicy(s,c){const p=E.player(s,c.actor),kind=F.identity(E.role(s,c.role)),reasons=[];if(F.impaired(s,p))reasons.push('中毒 / 醉酒：可计算的信息默认给错，可手动改为正确；特殊认定需核对');if(['lunatic','drunk'].includes(F.rid(s,p)))reasons.push('认知覆盖：只展示玩家认知中的信息，不透露真实身份');if(c.override)reasons.push('已启用特殊规则裁定，请核对实际展示内容');if(kind==='savant')reasons.push('博学者的一真一假两条信息需要说书人编写');if(!c.result.trim())reasons.push('现有选择不足以计算具体信息，请按角色规则补充');return {review:reasons.length>0,reasons};}
+  function infoPolicy(s,c){const p=E.player(s,c.actor),kind=F.identity(E.role(s,c.role)),reasons=[];if(F.disabled(s,p))reasons.push('失去能力：仅模拟操作，不产生实际效果');if(F.impaired(s,p))reasons.push('中毒 / 醉酒：可计算的信息默认给错，可手动改为正确；特殊认定需核对');if(['lunatic','drunk'].includes(F.rid(s,p)))reasons.push('认知覆盖：只展示玩家认知中的信息，不透露真实身份');if(c.override)reasons.push('已启用特殊规则裁定，请核对实际展示内容');if(kind==='savant')reasons.push('博学者的一真一假两条信息需要说书人编写');if(!c.result.trim())reasons.push('现有选择不足以计算具体信息，请按角色规则补充');return {review:reasons.length>0,reasons};}
   function beforeStep(s,c){const state=E.copy(s);delete state.actionSessions;delete state.activeAction;const draft=E.copy(c);delete draft.checkpoints;return {state,draft,sessionKeys:Object.keys(s.actionSessions||{})};}
   function compactBefore(before,s){const old=before.state,changes={id:old.id,phase:old.phase,round:old.round},missing=[];for(const key of new Set([...Object.keys(old),...Object.keys(s)])){if(['actionSessions','activeAction','history'].includes(key))continue;if(JSON.stringify(old[key])!==JSON.stringify(s[key])){if(Object.hasOwn(old,key))changes[key]=old[key];else missing.push(key);}}before.history={head:old.history[0]?.id,length:old.history.length,tail:old.history.length>=900?old.history.slice(-100):[]};before.state=changes;before.missing=missing;before.partial=true;}
   function back(s,id){
@@ -161,6 +166,7 @@
     }
     if(out==='philosopher'){if(!r)throw Error('先选择善良角色。');E.assign(s,id,r.id,'哲学家获得能力',true);s.players.filter(x=>x.id!==id&&F.key(x.role)===F.key(r.id)).forEach(x=>token(s,x.id,'哲学家 · 醉酒',id,'drunk','source'));p.used=false;}
     if(out==='amnesiac'){if(!r)throw Error('先选择失忆者的设计能力。');E.assign(s,id,r.id,'失忆者设计能力（仅说书人可见）',true);p.amnesiacAbility=c.result;}
+    if(out==='preacher'){if(!target)throw Error('请选择目标。');if(E.role(s,target.role)?.team==='minion'){if(!target.statuses.some(t=>t.source===id&&t.slot==='preacher'))Object.assign(token(s,target.id,'传教士 · 失去能力',id,'disabled','source','preacher'),{sourceAbilityRole:'preacher',requiresMinion:true});c.result=`告知${F.names(s,[target.id])}：传教士选中了你，你失去能力。`;}else c.result='目标不是爪牙，无需告知；没有新增失能效果。';}
     if(out==='shown'){if(!r)throw Error('先选择认知或获得能力。');E.assign(s,id,r.id,'分步设置认知 / 获得能力',true);}
     if(out==='pithag'){if(!target||!r)throw Error('请选择目标和新角色。');const team=target.team;E.assign(s,target.id,r.id,'麻脸巫婆改变角色');target.team=team;if(r.team==='demon')E.log(s,'麻脸巫婆创造恶魔：本晚死亡需说书人裁定','特殊规则',c.reason);}
     if(out==='madness'){if(!target||!r)throw Error('请选择目标与角色。');F.clear(s,id,'madness');token(s,target.id,'洗脑师 · 疯狂：'+r.name,id,'reminder','manual','madness');Object.assign(target.statuses.at(-1),{untilRound:s.round+1,untilPhase:'day'});}

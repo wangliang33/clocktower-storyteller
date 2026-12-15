@@ -6,13 +6,14 @@
   const identity=r=>roleAliases[r?.name]||key((root.CLOCK_DATA?.roles||[]).find(x=>x.name===r?.name&&x.edition!=='custom')?.id||r?.id);
   const rid=(s,p)=>identity(E.role(s,p?.role));
   const abilityRid=(s,p)=>p?.shownRole?identity(E.role(s,p.shownRole)):rid(s,p);
-  const kinds={poison:'中毒',drunk:'醉酒',protect:'保护',info:'信息',reminder:'提醒'};
+  const kinds={poison:'中毒',drunk:'醉酒',disabled:'失去能力',protect:'保护',info:'信息',reminder:'提醒'};
   const statusKind=t=>t.kind||(/中毒|毒/.test(t.text)?'poison':/醉酒/.test(t.text)?'drunk':/保护/.test(t.text)?'protect':'reminder');
   const has=(p,k)=>p.statuses.some(t=>!t.suspended&&statusKind(t)===k);
   const impaired=(s,p)=>rid(s,p)==='drunk'||has(p,'poison')||has(p,'drunk');
-  const active=(s,p)=>!!p&&(p.alive||p.retained)&&!impaired(s,p);
+  const disabled=(s,p)=>!!p&&has(p,'disabled');
+  const active=(s,p)=>!!p&&(p.alive||p.retained)&&!impaired(s,p)&&!disabled(s,p);
   const number=(s,id)=>s.players.findIndex(p=>p.id===id)+1;
-  const names=(s,ids)=>ids.map(id=>`${number(s,id)}号 ${E.player(s,id)?.name||''}`).join('、');
+  const names=(s,ids)=>ids.map(id=>E.playerName(s,E.player(s,id))).join('、');
   function init(s){s.roleActions||=[];s.preparations||={};}
   function mark(s,id,text,source,kind='reminder',life='manual',slot='main'){
     const p=E.player(s,id);if(!p)throw Error('标记目标不存在。');
@@ -37,11 +38,13 @@
         if(expired){t.expired=true;return;}
         let suspended=false;
         if(t.life==='source'||['next-night','next-day','three-nights'].includes(t.life)){
-          const disabled=source?.statuses.some(x=>x!==t&&!x.suspended&&['poison','drunk'].includes(statusKind(x)));
+          const disabled=source?.statuses.some(x=>x!==t&&!x.suspended&&['poison','drunk','disabled'].includes(statusKind(x)));
           const sourceRole=identity(E.role(s,t.sourceRole))||t.sourceRole;
           suspended=!source||(!source.alive&&!source.retained)||rid(s,source)!==sourceRole||disabled;
         }
         if(t.targetRole&&identity(E.role(s,t.targetRole))!==rid(s,p))suspended=true;
+        if(t.sourceAbilityRole&&abilityRid(s,source)!==t.sourceAbilityRole)suspended=true;
+        if(t.requiresMinion&&E.role(s,p.role)?.team!=='minion')suspended=true;
         if(t.linkedTarget&&identity(E.role(s,t.linkedRole))!==rid(s,E.player(s,t.linkedTarget)))suspended=true;
         if(t.suspended!==suspended){t.suspended=suspended;changed=true;}
       }));
@@ -157,6 +160,7 @@
   function displayInfo(s,id,c){return misleadingInfo(s,id,c,correctInfo(s,id,c));}
   function correctInfo(s,id,c){
     const type=identity(E.role(s,c.actorRole||E.player(s,id)?.shownRole||E.player(s,id)?.role)),ids=c.targets||[],role=E.role(s,c.actorRole?c.role1:c.role1||c.role),role2=E.role(s,c.role2);
+    if(type==='preacher')return ids.length?(active(s,E.player(s,id))&&E.role(s,E.player(s,ids[0])?.role)?.team==='minion'?`告知${names(s,ids)}：传教士选中了你，你失去能力。`:'本次不新增失能效果，无需告知目标。'):'';
     if(['washerwoman','librarian','investigator'].includes(type))return (c.zero||c.mode==='zero')&&type==='librarian'?'没有外来者':ids.length===2&&role?`${names(s,ids)}；其中一人是${role.name}`:'';
     if(['grandmother','ravenkeeper','harlot'].includes(type))return ids.map(x=>`${names(s,[x])} · ${E.role(s,E.player(s,x)?.role)?.name||'未分配角色'}`).join('、');
     if(type==='dreamer')return ids.length&&role&&role2?`${names(s,ids)}；角色是${role.name}或${role2.name}`:'';
@@ -293,5 +297,5 @@
     const phase=E.label(s),roleKey=identity(r);
     return !(s.roleActions||[]).some(x=>x.source===p.id&&(identity(E.role(s,x.role))||x.role)===roleKey&&x.phase!==phase)&&!s.nightRecords.some(x=>x.pid===p.id&&identity(E.role(s,x.key?.split(':')[1]))===roleKey&&x.phase!==phase);
   }
-  root.ClockEffects={key,identity,rid,abilityRid,kinds,statusKind,has,impaired,active,number,names,spec,specs,suggest,displayInfo,infoWarning,apply,sync,mark,clear,setKnower,recommendations,validate,needsFirst,bluffCandidates,prepareBluffs};
+  root.ClockEffects={key,identity,rid,abilityRid,kinds,statusKind,has,impaired,disabled,active,number,names,spec,specs,suggest,displayInfo,infoWarning,apply,sync,mark,clear,setKnower,recommendations,validate,needsFirst,bluffCandidates,prepareBluffs};
 })(typeof window!=='undefined'?window:globalThis);

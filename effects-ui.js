@@ -4,7 +4,7 @@
   let actor='',draft=null,preparing=false;
   const esc=x=>B().esc(x);
   const btn=(a,text,attrs='',cls='')=>`<button type="button" data-action="${a}" ${attrs} class="${cls}">${text}</button>`;
-  const seat=(s,p)=>`${s.players.indexOf(p)+1}号 · ${esc(p.name)}`;
+  const seat=(s,p)=>esc(E.playerName(s,p));
   function show(title,body,footer=''){
     B().closeModal();$('#overlay-root').innerHTML=B().modal(title,body,footer,true);
     $('#overlay-root button, #overlay-root select')?.focus();

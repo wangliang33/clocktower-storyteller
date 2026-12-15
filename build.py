@@ -31,7 +31,7 @@ archive = ROOT / 'clocktower-v1.zip'
 with ZipFile(archive, 'w', ZIP_DEFLATED) as package:
     for name in ['index.html','styles.css','drawing.css','effects.css','flows.css','roles.js','translations.js','source-data.js','engine.js','effects.js','flows.js','allocation.js','drawing.js','effects-ui.js','flows-ui.js','app.js','sync_data.py','LICENSE','README.md','tests.mjs','allocation-tests.mjs','effects-tests.mjs','test_effects.py','test_browser.py','test_drawing.py','test_portable.py','build.py']:
         package.write(HERE / name, 'clocktower/' + name)
-    for name in ['preparation-tests.mjs','test_preparations.py','bluffs-tests.mjs','test_bluffs.py','theme.css']:
+    for name in ['preparation-tests.mjs','ability-link-tests.mjs','test_ability_links.py','test_preparations.py','bluffs-tests.mjs','test_bluffs.py','theme.css']:
         package.write(HERE / name, 'clocktower/' + name)
     for name in ['chat-ui.js','chat.css','chat-tests.mjs','test_chat.py']:
         package.write(HERE / name, 'clocktower/' + name)
