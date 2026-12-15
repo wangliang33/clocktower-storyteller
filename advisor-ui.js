@@ -32,6 +32,7 @@
     panel.querySelectorAll('details').forEach(el=>{if(openDetails.has(el.querySelector('summary')?.textContent))el.open=true;});
     if(mode==='assessment'){const table=panel.querySelectorAll('.advisor-table table')[1];const th=document.createElement('th');th.textContent='局势';table.querySelector('thead tr').append(th);table.querySelectorAll('tbody tr').forEach((tr,i)=>{const d=r.daily[i];if(!d)return;const td=document.createElement('td');td.textContent=d.round===r.round?r.label+' '+r.index:d.trend?d.trend.label+' '+d.trend.index:'旧局无快照';tr.append(td);});}
     if(!poll&&connection)poll=setInterval(async()=>{if(B().ui().public||B().ui().tab!=='advisor'||pending||mode==='chat')return;try{await sync();const v=await api('advice');if(v.advice?.revision===revision&&JSON.stringify(v.advice)!==JSON.stringify(modelAdvice)){modelAdvice=v.advice;render();}}catch{}},2500);
+    window.ClockInformationUI?.render();
   }
   function assessment(r){
     const team=t=>t==='evil'?'邪恶':'善良';

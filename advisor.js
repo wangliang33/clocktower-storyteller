@@ -58,10 +58,11 @@
     const winner=s.winner;const label=winner?(winner==='good'?'善良已获胜':'邪恶已获胜'):index>=60?'善良占优':index<=40?'邪恶占优':'双方接近';
     const suggestions=[];
     if(winner)suggestions.push('本局已结束：按每日投票、处决和能力记录复盘，不再调整局势。');
-    else if(index<=40){suggestions.push('优先核对存活好人的信息链与中毒来源，让玩家有足够讨论时间；健康信息角色必须给符合能力的真实信息。');if(rows.some(p=>p.team==='good'&&p.impaired))suggestions.push('对失效的信息能力，只有规则确实允许说书人决定结果时，才考虑少给额外误导；不能取消投毒或提前解除醉酒。');}
+    else if(index<=40){suggestions.push('优先核对存活好人的信息链与中毒来源，让玩家有足够讨论时间；信息必须符合角色规则，涡流等强制错误信息需按特殊能力处理。');if(rows.some(p=>p.team==='good'&&p.impaired))suggestions.push('对失效的信息能力，只有规则确实允许说书人决定结果时，才考虑少给额外误导；不能取消投毒或提前解除醉酒。');}
     else if(index>=60){suggestions.push('检查邪恶是否获得规则要求的互认和三个不在场的善良伪装；不要遗漏已触发的爪牙能力。');if(rows.some(p=>p.impaired))suggestions.push('只有中毒、醉酒或角色能力明确允许时，才能选择有迷惑性的信息；健康玩家的固定信息不能为平衡而更改。');}
     else suggestions.push('保持已有裁定标准，按正常流程执行；关注关键玩家的讨论机会与下一次处决。');
     if(!winner&&living<=5)suggestions.push('已接近终局：先检查恶魔传位、特殊胜负和死后能力，不能仅按存活人数自动判胜。');
+    if(!winner&&s.players.some(p=>p.alive&&roleKey(E.role(s,p.role))==='vortox'&&!root.ClockEffects?.impaired(s,p)))suggestions.push('涡流在场：镇民能力获得的信息必须为假，不能以健康为由给真信息；每日无处决的特殊胜负也需核对。');
     if(!winner&&rows.some(p=>roleKey(E.role(s,s.players.find(x=>x.id===p.id)?.role))==='pithag'))suggestions.push('麻脸巫婆创造恶魔时，死亡由说书人按能力裁定；在规则允许范围内考虑维持可玩的单恶魔局面，记录原因。');
     limitations.push('此分数是可校准的启发式局势指数，不是胜率；不从投票推定玩家阵营或能力真实收益。');
     if(!a.original&&s.phase!=='setup'||a.originalEstimated)limitations.push('旧存档原始身份无法可靠还原，已用首次读取时身份并标注。');
@@ -83,7 +84,9 @@
     const result=assess(s);const anonymize=text=>s.players.reduce((t,p,i)=>t.split(p.name).join((i+1)+'号'),String(text||''));
     result.daily.forEach(d=>d.actions.forEach(a=>a.result=anonymize(a.result)));
     const roleRules=E.getRoles(s).filter(r=>E.inScript(s,r)||s.players.some(p=>p.role===r.id||p.shownRole===r.id)).map(r=>({id:r.id,name:r.name,team:r.team,ability:r.ability,firstNightReminder:r.firstNightReminder,otherNightReminder:r.otherNightReminder}));
-    return {gameId:s.id,round:s.round,phase:s.phase,roleRules,assessment:result,players:result.rows.map(p=>({...p,statuses:s.players.find(x=>x.id===p.id).statuses.filter(t=>!t.suspended).map(t=>({text:anonymize(t.text),source:t.source}))})),actions:usage(s).map(a=>({...a,result:anonymize(a.result)})),bluffs:s.bluffs.map(id=>E.role(s,id)?.name),rules:(s.globalReminders||[]).map(r=>({name:r.name,detail:anonymize(r.detail)}))};
+    const information=root.ClockInformation?.analyze(s);
+    const anonymizeData=v=>Array.isArray(v)?v.map(anonymizeData):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,anonymizeData(x)])):typeof v==='string'?anonymize(v):v;
+    return {gameId:s.id,scriptTitle:s.scriptTitle||s.script,round:s.round,phase:s.phase,roleRules,assessment:result,information:information?anonymizeData(information):undefined,players:result.rows.map(p=>({...p,statuses:s.players.find(x=>x.id===p.id).statuses.filter(t=>!t.suspended).map(t=>({text:anonymize(t.text),source:t.source}))})),actions:usage(s).map(a=>({...a,result:anonymize(a.result)})),bluffs:s.bluffs.map(id=>E.role(s,id)?.name),rules:(s.globalReminders||[]).map(r=>({name:r.name,detail:anonymize(r.detail)}))};
   }
   function checkpoint(s){if(s.phase==='setup')return;s.advisor||={};s.advisor.timeline||=[];const r=assess(s),entry={round:s.round,phase:s.phase,index:r.index,label:r.label};s.advisor.timeline=s.advisor.timeline.filter(t=>!(t.round===s.round&&t.phase===s.phase));s.advisor.timeline.push(entry);}
   root.ClockAdvisor={profile,capture,assess,previewBag,snapshot,usage,checkpoint,defaults};

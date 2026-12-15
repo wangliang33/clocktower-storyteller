@@ -165,6 +165,7 @@
     if(s.draw&&root.ClockAllocation)root.ClockAllocation.validate(s);
     root.ClockEffects?.validate(s);
     root.ClockFlow?.validate(s);
+    root.ClockInformation?.validate(s);
     return copy(s);
   }
   root.ClockEngine={copy,randomInt,shuffle,create,label,getRoles,role,player,playerName,alive,expected,inScript,log,assign,status,death,next,night,complete,nominate,toggleVote,finalize,execute,validate,counts};
