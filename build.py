@@ -44,6 +44,9 @@ with ZipFile(archive, 'w', ZIP_DEFLATED) as package:
     for path in (HERE / 'data').rglob('*'):
         if path.is_file():
             package.write(path, 'clocktower/' + str(path.relative_to(HERE)))
+    for path in (HERE / 'docs').rglob('*'):
+        if path.is_file():
+            package.write(path, 'clocktower/' + str(path.relative_to(HERE)))
     for path in (HERE / '.github').rglob('*.yml'):
         package.write(path, 'clocktower/' + str(path.relative_to(HERE)))
     package.write(offline, offline.name)
