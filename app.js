@@ -44,6 +44,7 @@
     }
   }
   function render(){
+    document.documentElement.dataset.theme=state.phase==='night'?'night':'day';
     if(state.draw?.active&&window.ClockDraw){window.ClockDraw.renderPrivate();return;}
     const list=E.night(state), current=currentNight(), n=state.players.length, live=E.alive(state), assigned=state.players.filter(x=>x.role).length;
     const exp=E.expected(state), actual=['townsfolk','outsider','minion','demon'].map(t=>state.players.filter(x=>r(x.role)?.team===t).length);
