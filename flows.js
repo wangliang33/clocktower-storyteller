@@ -77,6 +77,15 @@
   function token(s,x,label,actor,kind='reminder',life='manual',slot='flow'){return F.mark(s,x,label,actor,kind,life,slot);}
   function refreshInfo(s,c,force=false){
     const actor=E.player(s,c.actor),actual=E.role(s,E.player(s,c.targets?.[0])?.role),kind=F.identity(E.role(s,c.role));
+    if(kind==='gambler'){
+      const guess=E.role(s,c.role1),choice=(c.targets?.[0]||'')+'|'+F.identity(guess);
+      if(c.judgeChoice&&c.judgeChoice!==choice){c.manualOutcome=false;c.manualReason=false;c.outcome='';c.reason='';}c.judgeChoice=choice;
+      const special=['spy','recluse'].includes(F.identity(actual)),impaired=actor&&F.impaired(s,actor),ready=!!(actual&&guess);
+      const match=ready&&F.identity(actual)===F.identity(guess);
+      c.judgement=!ready?{outcome:'',reason:'先完成选人和猜测角色。'}:impaired?{outcome:'',reason:'赌徒中毒 / 醉酒，能力不生效，不会因本次猜错而死亡；其他死亡原因请另行裁定。'}:special?{outcome:'',reason:`目标是${actual.name}，可能被当作其他角色；请核对本次角色认定后裁定死亡或存活。`}:{outcome:match?'存活':'死亡',reason:`猜测${F.names(s,c.targets)}的角色为${guess.name}；实际为${actual.name}，${match?'猜对，赌徒存活':'猜错，赌徒死亡'}。其他免死或特殊互动请另行核对。`};
+      if(!c.manualOutcome&&(!c.outcome||c.outcome===c.autoOutcome)){c.outcome=c.judgement.outcome;c.autoOutcome=c.outcome;}
+      if(!c.manualReason&&(!c.reason||c.reason===c.autoReason)){c.reason=c.judgement.reason;c.autoReason=c.reason;}
+    }
     if(kind==='dreamer'&&actor&&!F.impaired(s,actor)&&!['lunatic','drunk'].includes(F.rid(s,actor))&&!c.override&&actual){if(['townsfolk','outsider'].includes(actual.team))c.role1=actual.id;else if(['minion','demon'].includes(actual.team))c.role2=actual.id;}
     const r=E.role(s,c.role1),text=F.identity(E.role(s,c.role))==='amnesiac'&&r?`说书人设计：按${r.name}能力操作。${r.ability}`:F.displayInfo(s,c.actor,{...c,actorRole:c.role});
     if(force)c.manualResult=false;
