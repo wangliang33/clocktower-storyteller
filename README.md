@@ -1,13 +1,93 @@
 # 钟楼 · 说书人的魔典（模型顾问版）
 
-用于线下说书的非官方本地工具。基础魔典和规则评分完全离线；模型建议使用自己的 API，本机代理不需要 npm 依赖。TRAE 通过本项目 MCP 读取本局和回写建议。
+用于线下说书的非官方本地工具。基础魔典和规则评分完全离线；AI 聊天可以一键调用本机 TRAE CLI，也支持自己的模型 API 和 MCP 手动回写。本机服务无需安装 npm 依赖。
 
-## AI 聊天（2.2.0）
+## 首次使用：Git 拉取后如何启动
+
+**拉取代码后，基础魔典可以使用；TRAE 自动聊天需要每位使用者在自己的电脑上安装并登录 TRAE CLI，再启动本机服务。** 仓库不会带上作者的登录状态、模型权限或 API Key。
+
+| 使用方式 | 基础魔典 / 规则评分 | TRAE 自动聊天 |
+| --- | --- | --- |
+| [GitHub 在线版](https://wangliang33.github.io/clocktower-storyteller/) | 可以 | 不可以调用本机 CLI |
+| 下载 Release，双击单文件离线 HTML | 可以，无需安装 | 不可以调用本机 CLI |
+| Git 拉取或解压源码包，通过启动脚本打开 | 可以 | 安装、登录自己的 TRAE CLI 后可以 |
+
+### 1. 获取源码
+
+```bash
+git clone https://github.com/wangliang33/clocktower-storyteller.git
+cd clocktower-storyteller
+```
+
+没有 Git 的同学可下载 [最新源码包](https://github.com/wangliang33/clocktower-storyteller/releases/latest/download/clocktower-v1.zip)，解压后进入包含 `server.mjs` 和启动脚本的目录。只需要基础功能时，直接打开包内的「钟楼说书人-离线版.html」即可，跳过下面的 CLI 安装和启用步骤。
+
+### 2. 安装并登录 TRAE CLI（使用自动聊天才需要）
+
+只安装 TRAE 桌面应用，不代表终端中的 TRAE CLI 已安装或已登录。按 [TRAE CLI 2.0 官方快速开始](https://docs.trae.cn/cli_get-started-with-trae-cli-2) 安装；当前官方命令如下。
+
+macOS / Linux，在终端执行：
+
+```bash
+sh -c "$(curl -fsSL https://trae.cn/trae-cli/install_v2.sh)"
+```
+
+Windows，在 PowerShell 执行：
+
+```powershell
+irm https://trae.cn/trae-cli/install_v2.ps1 | iex
+```
+
+安装完成后重新打开终端，执行 `traecli`，按首次启动提示登录**自己的账号**；Windows 原生版按提示完成沙箱初始化。随后检查：
+
+```bash
+traecli --version
+traecli login status
+traecli models
+```
+
+需确认命令可运行、登录状态正常。当前网页自动聊天使用 **GPT-5.6-Sol 的轻量推理档**（模型 ID：`gpt-5.6-sol`），自己的账号必须具备该模型权限及可用额度。若模型列表没有该模型，不能直接使用当前 TRAE 自动聊天，可改用「模型 / TRAE → 高级：使用自己的 API / 本地模型」。模型供应和权限以自己的 CLI 模型列表为准。
+
+### 3. 启动本机网页
+
+在源码目录使用对应启动文件：
+
+| 电脑 | 启动方式 |
+| --- | --- |
+| macOS | 双击 `start.command`；也可在终端执行 `sh start.sh` |
+| Windows | 双击 `start.bat`；也可在 PowerShell 执行 `.\start.bat` |
+| Linux | 在终端执行 `sh start.sh` |
+| 已有 Node.js 20 或以上 | 在源码目录执行 `npm start` |
+
+启动脚本会检测 Node.js；没有合适版本时，自动下载并校验项目内的 Node.js 24 LTS，需要联网。**不用执行 `npm install`。启动脚本不会自动安装或登录 TRAE CLI。**
+
+浏览器自动打开 `http://localhost:8767`。保持启动窗口运行；关闭窗口或按 Ctrl+C 会停止本机服务。端口占用、脚本权限等问题见下方「首次启动常见问题」。
+
+### 4. 一键启用并聊天
+
+点击网页顶部 **AI 聊天 → 一键启用 TRAE**，等待显示 **TRAE 自动回答已启用**，然后输入问题并发送。启用时会实际测试连接，成功后保存本机配置；无需填写接口地址、模型 ID 或 Key，也无需配置 MCP。网页自动带上本局资料及最近的聊天历史，回答直接显示在网页中。
+
+以后使用：启动本机网页，进入 AI 聊天即可；配置仍保留时无需再次启用。自动聊天需要联网，使用自己的 TRAE 账号额度，不继承其他人在 TRAE 里的对话记忆。
+
+更新版本：在源码目录执行 `git pull`，关闭旧的启动窗口，再运行启动脚本并刷新网页。浏览器存档按访问地址区分；更换电脑、端口或从离线文件切换到本机网页前，先导出对局，再在新地址导入。
+
+### 首次启动常见问题
+
+| 现象 | 处理 |
+| --- | --- |
+| `traecli` 命令找不到 | 先完成官方 CLI 安装并重新打开终端；macOS / Linux 可检查 `~/.local/bin/traecli` 是否存在。程序会查找此位置及 PATH |
+| 未登录或无法回答 | 用 `traecli` 完成登录，检查 `traecli login status` 和 `traecli models`，再点击一键启用 |
+| 页面提示通过启动脚本打开 | 当前访问的是在线静态页、离线文件或普通静态预览；通过 `start.command` / `start.bat` / `start.sh` 打开本机服务 |
+| macOS 启动文件提示无执行权限 | 在源码目录执行 `chmod +x start.command start.sh`，或直接执行 `sh start.sh` |
+| 8767 端口被占用 | 先关闭之前的启动窗口；已有 Node 时，也可在 macOS / Linux 执行 `PORT=8768 node server.mjs --open`，Windows PowerShell 执行 `$env:PORT=8768; node server.mjs --open` |
+| Node 自动下载失败 | 从 [Node.js 官方网站](https://nodejs.org/) 安装 Node.js 20 或以上，再运行启动脚本 |
+
+## AI 聊天
 
 顶部点击 **AI 聊天**，或进入 **局势顾问 → AI 聊天**。选择“咨询角色”，输入问题并发送；Ctrl / ⌘ + Enter 也可发送。自动附带本局的匿名身份、状态、投票、行动及角色能力规则，最多携带最近 12 条对话；本局最多保存 60 条，草稿与对话刷新保留。新对局不沿用上一局聊天。
 
-- **自己的模型**：在 **模型 / TRAE** 填写提供方、基础接口地址、模型 ID 和自己的 API Key，保存并测试。支持豆包、DeepSeek、GPT 和 OpenAI 兼容服务；例如 Ollama 使用 `http://127.0.0.1:11434/v1` 与已下载的模型名，Key 可留空。远端接口使用 HTTPS。
-- **自己的 TRAE**：在 **模型 / TRAE** 复制 MCP 配置并添加到 TRAE，然后选择聊天来源 **TRAE / MCP** 发送问题。点击 **复制给 TRAE**，把内容粘到 TRAE 对话并发送，TRAE 通过 `read_chat_request` 读取待处理问题，通过 `write_chat_reply` 回写，网页自动显示。网页不自动启动 TRAE 对话，TRAE 的订阅也不是通用 API Key。
+- **TRAE 自动回答（推荐）**：按上方首次使用步骤启动，点击 **一键启用 TRAE**，回答来源使用 **自动回答 · TRAE / 已配置模型**。直接在网页提问即可。
+- **自己的模型 API**：在 **模型 / TRAE → 高级：使用自己的 API / 本地模型** 填写提供方、基础接口地址、模型 ID 和自己的 API Key，保存并测试。支持豆包、DeepSeek、GPT 和 OpenAI 兼容服务；例如 Ollama 使用 `http://127.0.0.1:11434/v1` 与已下载的模型名，Key 可留空。远端接口使用 HTTPS。
+- **TRAE / MCP 手动回写（可选）**：在 **模型 / TRAE** 复制 MCP 配置并添加到 TRAE，然后选择聊天来源 **TRAE / MCP 手动回写** 发送问题。点击 **复制给 TRAE**，把内容粘到 TRAE 对话并发送，TRAE 通过 `read_chat_request` 读取待处理问题，通过 `write_chat_reply` 回写。此方式需要在 TRAE 对话中操作；一键自动回答无需这些步骤。
 - **博学者**：点击快捷问题，要求三组一真一假信息与真假依据。回答的 **选用玩家文案** 只提取独立的玩家文案；模型未提供时手工摘选。编辑核对后 **展示信息卡**，或 **保存到当前角色** 以供操作顺序使用。回答不自动改变角色、阵营、状态或死亡。对局变化后旧文案禁止直接选用，需重新咨询。
 
 AI 可能出错，尤其是特殊认定、醉毒与自定义能力；展示前由说书人核对规则与事实。基础魔典仍可直接打开离线 HTML；调用模型或 MCP 必须通过启动脚本打开。本局私密信息会发送给你选定的模型或 TRAE；API Key 仅保存于本机，不进入游戏存档与发布包。
