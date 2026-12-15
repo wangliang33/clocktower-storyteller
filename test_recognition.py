@@ -41,7 +41,7 @@ with sync_playwright() as pw:
     assert '首夜选定人质' in page.locator('.action-box').inner_text()
     target=page.evaluate('ClockBridge.state().players.find(p=>p.team==="good"&&p.id!=="p1").id')
     page.locator('.action-box [data-action=target][data-id="'+target+'"]').click();page.locator('.action-box [data-action=complete]').click()
-    assert page.evaluate('(id)=>ClockBridge.state().players.find(p=>p.id===id).role',target)==host['id']
+    assert page.evaluate('(id)=>ClockBridge.state().players.find(p=>p.id===id).demonRole',target)==host['id']
     page.reload();assert page.evaluate('ClockBridge.state().hostageSetup.resolved')
     print('PASS hostage direct assignment / first-night selection / reload')
     page.set_viewport_size({'width':390,'height':844});seed('drunk')

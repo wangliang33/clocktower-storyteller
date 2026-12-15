@@ -2,7 +2,7 @@
   'use strict';
   const E=root.ClockEngine,F=root.ClockEffects;
   const alias={陌客:'recluse',诺达鲺:'nodashii',气球驾驶员:'balloonist',集骨者:'bonecollector',流莺:'harlot',咖啡师:'barista',学徒:'apprentice',乞丐:'beggar',人质先生:'hostage'};
-  function roleKey(s,p){const r=E.role(s,p.shownRole||p.role);if(!r)return '';return alias[r.name]||F.key((root.CLOCK_DATA?.roles||[]).find(x=>x.name===r.name&&x.edition!=='custom')?.id)||F.key(r.id);}
+  function roleKey(s,p){return F.identity(E.role(s,p.shownRole||p.role));}
   const step=(type,title,help='',extra={})=>({type,title,help,...extra});
   const targets=(n,help,extra={})=>step('targets','记录玩家选择',help,{count:n,...extra});
   const roleStep=(help,extra={})=>step('role','选择角色',help,extra);
@@ -12,6 +12,7 @@
   function definition(s,p){
     const r=E.role(s,p.shownRole||p.role),k=roleKey(s,p),first=s.round<=1||F.needsFirst(s,p,r),night=s.phase==='night';
     const wake=ack(night?'叫醒与技能发动':'核对技能发动',`先核对当前状态与触发条件。${night?'叫醒该玩家，按以下能力处理。':''}\n${r.ability}`);
+    const special=root.ClockChristmas?.definition(s,p,k,first);if(special)return special;
     let a=[],known=true;
     if(k==='preacher')a=[targets(1,'选择一名玩家（可选择死亡玩家）。若其真实角色是爪牙，告知他被传教士选中；历次选中的爪牙在你存活且健康时失去能力。'),judge('确认后自动标记爪牙失去能力，暂停该爪牙产生的毒等效果；传教士死亡或醉毒后恢复。',{outcome:'preacher'}),information('仅向被选中的爪牙告知“传教士选中了你，你失去能力”；非爪牙无需告知。')];
     else if(k==='poppygrower')a=[ack('取消恶魔与爪牙互认','罂粟存活且健康时，首夜没有恶魔与爪牙互认环节；恶魔仍获得三个伪装角色。若此前已互认，不能收回已知信息。'),ack('核对死亡触发','健康时死亡，当晚安排邪恶互认；死亡时醉毒不触发。中途醉毒不会立即安排互认。')];
@@ -67,16 +68,16 @@
     return {role:k,roleId:r.id,name:r.name,known,first,source,legacySteps,steps};
   }
   const sessionKey=(s,p)=>`${s.id}:${E.label(s)}:${p.id}:${p.shownRole||p.role}`;
-  function get(s,id){
+  function get(s,id,roleOverride=''){
     s.actionSessions||={};const p=E.player(s,id);if(!p?.role)throw Error('先分配角色。');
-    const prefix=`${s.id}:${E.label(s)}:${id}:`,active=Object.values(s.actionSessions).find(c=>c.key.startsWith(prefix)&&!c.done),key=sessionKey(s,p),stored=active||s.actionSessions[key];
+    const prefix=`${s.id}:${E.label(s)}:${id}:`,active=Object.values(s.actionSessions).find(c=>c.key.startsWith(prefix)&&!c.done&&(!roleOverride||c.role===roleOverride)),key=sessionKey(s,roleOverride?{...p,role:roleOverride,shownRole:''}:p),stored=active||s.actionSessions[key];
     if(stored){const c=E.copy(stored);if(c.stepVersion!==2){const plan=definition(s,{...p,role:c.role,shownRole:''});c.index=plan.legacySteps.slice(0,c.index).filter(t=>!(t.type==='ack'&&t.title.includes('闭眼'))).length;c.index=Math.min(c.index,plan.steps.length);c.stepVersion=2;}return refreshInfo(s,c);}
     const saved=s.preparations?.[id],seed=saved?.roleId===p.role&&(!saved.abilityRole||saved.abilityRole===(p.shownRole||p.role))&&(!saved.aiCue||saved.phase===E.label(s))&&!saved.done?saved:null;
-    return refreshInfo(s,{key,actor:id,role:p.shownRole||p.role,index:0,targets:seed?.targets||[],secondary:seed?.secondary||'',role1:seed?.role||'',role2:'',result:seed?.result||'',autoResult:seed?.auto?seed.result:'',zero:seed?.mode==='zero',option:'',reason:'',override:seed?.override||false,checkpoints:[],done:false,stepVersion:2});
+    return refreshInfo(s,{key,actor:id,role:roleOverride||p.shownRole||p.role,index:0,targets:seed?.targets||[],secondary:seed?.secondary||'',role1:seed?.role||'',role2:'',result:seed?.result||'',autoResult:seed?.auto?seed.result:'',zero:seed?.mode==='zero',option:'',reason:'',override:seed?.override||false,checkpoints:[],done:false,stepVersion:2});
   }
   function warnings(s,p){const out=[];if(!p)return out;const statuses=p.statuses.filter(t=>!t.suspended);for(const kind of ['poison','drunk','disabled']){const found=statuses.filter(t=>F.statusKind(t)===kind);if(found.length)out.push(`${F.kinds[kind]}：${found.map(t=>t.text+(t.source&&E.player(s,t.source)?`（${F.names(s,[t.source])}）`:'')).join('；')}`);}if(E.role(s,p.role)?.name==='酒鬼'&&!out.some(x=>x.startsWith('醉酒')))out.push('醉酒：实际身份为酒鬼，认知角色的能力不会生效。');if(!p.alive)out.push(p.retained?'已死亡，但当前保留能力。':'已死亡，先核对本次死亡触发条件。');if(p.used)out.push('每局一次能力已使用，先核对能否再次发动。');if(s.history.some(h=>h.phase===E.label(s)&&h.type==='特殊规则'&&h.text.startsWith('麻脸巫婆创造恶魔')))out.push('麻脸巫婆本夜创造了恶魔：本夜死亡由说书人决定，请记录实际结果与裁定依据。');return out;}
   function nearest(s,id){const at=s.players.findIndex(p=>p.id===id),out=[];for(const dir of [-1,1])for(let n=1;n<s.players.length;n++){const p=s.players[(at+dir*n+s.players.length)%s.players.length];if(E.role(s,p.role)?.team==='townsfolk'){if(!out.includes(p.id))out.push(p.id);break;}}return out;}
-  function blocked(s,p,k){if(F.disabled(s,p)||F.simulated(s,p)||F.rid(s,p)==='lunatic'||F.impaired(s,p)&&k!=='beggar')return true;return !p.alive&&!p.retained&&!['sweetheart','ravenkeeper','cannibal','drunk'].includes(k);}
+  function blocked(s,p,k){const special=root.ClockChristmas?.blocked(s,p,k);if(special!==undefined)return special;if(F.disabled(s,p)||F.simulated(s,p)||F.rid(s,p)==='lunatic'||F.impaired(s,p)&&k!=='beggar')return true;return !p.alive&&!p.retained&&!['sweetheart','ravenkeeper','cannibal','drunk'].includes(k);}
   function token(s,x,label,actor,kind='reminder',life='manual',slot='flow'){return F.mark(s,x,label,actor,kind,life,slot);}
   function refreshInfo(s,c,force=false){
     const actor=E.player(s,c.actor),actual=E.role(s,E.player(s,c.targets?.[0])?.role),kind=F.identity(E.role(s,c.role));
@@ -96,7 +97,7 @@
     const r=E.role(s,c.role1),text=F.identity(E.role(s,c.role))==='amnesiac'&&r?`说书人设计：按${r.name}能力操作。${r.ability}`:F.displayInfo(s,c.actor,{...c,actorRole:c.role});
     if(force)c.manualResult=false;
     if(force||!c.manualResult&&(!c.result||c.result===c.autoResult)){if(text){c.result=text;c.autoResult=text;}else if(c.result===c.autoResult){c.result='';c.autoResult='';}}
-    return c;
+    root.ClockChristmas?.refreshInfo(s,c);return c;
   }
   function infoPolicy(s,c){const p=E.player(s,c.actor),kind=F.identity(E.role(s,c.role)),reasons=[];if(F.disabled(s,p))reasons.push('失去能力：仅模拟操作，不产生实际效果');if(F.impaired(s,p))reasons.push('中毒 / 醉酒：可计算的信息默认给错，可手动改为正确；特殊认定需核对');if(F.simulated(s,p)||['lunatic','drunk'].includes(F.rid(s,p)))reasons.push('认知覆盖：只展示玩家认知中的信息，不透露真实身份；未获得的认知角色能力只模拟');if(c.override)reasons.push('已启用特殊规则裁定，请核对实际展示内容');if(kind==='savant')reasons.push('博学者的一真一假两条信息需要说书人编写');if(!c.result.trim())reasons.push('现有选择不足以计算具体信息，请按角色规则补充');return {review:reasons.length>0,reasons};}
   function beforeStep(s,c){const state=E.copy(s);delete state.actionSessions;delete state.activeAction;const draft=E.copy(c);delete draft.checkpoints;return {state,draft,sessionKeys:Object.keys(s.actionSessions||{})};}
@@ -111,11 +112,12 @@
   }
   function save(s,c){refreshInfo(s,c);s.actionSessions||={};s.actionSessions[c.key]=c;if(c.done){if(s.activeAction===c.key)s.activeAction='';}else s.activeAction=c.key;}
   function confirm(s,id,input={}){
-    const p=E.player(s,id),c=E.copy(get(s,id));Object.assign(c,E.copy(input));refreshInfo(s,c);const before=beforeStep(s,c),plan=definition(s,{...p,role:c.role,shownRole:''}),st=plan.steps[c.index],k=plan.role;
+    const p=E.player(s,id),c=E.copy(get(s,id,input.role));Object.assign(c,E.copy(input));refreshInfo(s,c);const before=beforeStep(s,c),plan=definition(s,{...p,role:c.role,shownRole:''}),st=plan.steps[c.index],k=plan.role;
     if(k!=='librarian')c.zero=false;
     if(k==='librarian'&&c.zero){c.targets=[];c.role1='';if(!c.override&&!F.impaired(s,p)&&s.players.some(x=>E.role(s,x.role)?.team==='outsider'))throw Error('有外来者在场；如需给出零信息，请核对特殊识别并勾选裁定。');}
     if(c.done||!st)throw Error('此行动已经完成。');
     const ps=c.targets.map(x=>E.player(s,x));if(new Set(c.targets).size!==c.targets.length||ps.some(x=>!x))throw Error('请选择有效且不同的座位。');
+    root.ClockChristmas?.beforeConfirm(s,p,c,st,k);
     const resolved=c.checkpoints.some(t=>!t.blocked&&['pithag','snakecharmer','fanggu','vigormortis'].includes(plan.steps[t.step]?.outcome));
     const failed=c.index===plan.steps.length-1?c.checkpoints.some(t=>t.blocked&&plan.steps[t.step]?.type!=='ack'):resolved&&['info','ack'].includes(st.type)?false:blocked(s,p,k),override=c.override||F.impaired(s,p)||F.simulated(s,p);
     if(st.type==='targets'){
@@ -126,7 +128,7 @@
       if(st.living&&ps.some(x=>!x.alive))throw Error('请选择存活玩家。');if(st.dead&&ps.some(x=>x.alive))throw Error('请选择死亡玩家。');if(st.good&&!override&&ps.some(x=>x.team!=='good'))throw Error('请选择善良玩家。');
       if(k==='noble'&&!override&&ps.filter(x=>x.team==='evil').length!==1)throw Error('贵族三人信息应恰好一名邪恶。');
       if(k==='knight'&&!override&&ps.some(x=>E.role(s,x.role)?.team==='demon'))throw Error('骑士信息不能包含恶魔。');
-      if(k==='balloonist'&&!override){const prev=Object.values(s.actionSessions||{}).filter(x=>x.actor===id&&x.done&&x.key!==c.key).at(-1);if(prev?.targets.length&&E.role(s,E.player(s,prev.targets[0])?.role)?.team===E.role(s,ps[0].role)?.team)throw Error('本版本气球驾驶员应与上一夜得到不同角色类型的信息。');}
+      if(k==='balloonist'&&!override&&!root.ClockChristmas?.oldBalloon(s,c)){const prev=Object.values(s.actionSessions||{}).filter(x=>x.actor===id&&x.done&&x.key!==c.key).at(-1);if(prev?.targets.length&&E.role(s,E.player(s,prev.targets[0])?.role)?.team===E.role(s,ps[0].role)?.team)throw Error('本版本气球驾驶员应与上一夜得到不同角色类型的信息。');}
       if(st.effect&&!failed){F.clear(s,id,st.effect);const effects={'widow-poison':['寡妇 · 中毒','poison','source'],poison:['投毒者 · 中毒','poison','next-night'],'monk-protect':['僧侣 · 恶魔保护','protect','next-day'],'innkeeper-protect':['旅店老板 · 保护','protect','next-day'],sweetheart:['心上人 · 醉酒','drunk','permanent'],puzzlemaster:['解谜大师 · 醉酒','drunk','permanent'],'red-herring':['红鲱鱼','reminder','permanent'],grandchild:['祖母 · 孙辈','reminder','permanent']};const e=effects[st.effect];if(e)c.targets.forEach(x=>token(s,x,e[0],id,e[1],e[2],st.effect));}
     }
     if(['role','role2'].includes(st.type)){
@@ -151,14 +153,16 @@
     refreshInfo(s,c);
     c.checkpoints.push({step:c.index,title:st.title,targets:[...c.targets],secondary:c.secondary,result:c.result,at:new Date().toISOString(),blocked:failed,before});
     E.log(s,`${p.name} · ${plan.name}：${st.title}${failed?'（能力失效，仅模拟）':''}`,'分步行动',F.names(s,c.targets)+(c.secondary?'；联动：'+F.names(s,[c.secondary]):'')+'\n'+(c.result||c.reason||''));
-    c.index++;if(k==='widow'&&st.type==='targets'&&c.targets.includes(id)){F.clear(s,id,'widow-knower');c.secondary='';c.result='寡妇选择自己中毒，不给善良玩家知情信息。';c.index=plan.steps.length-1;}c.done=c.index>=plan.steps.length;
+    c.index++;if(c.repeat){c.index=1;c.targets=[];c.role1='';c.repeat=false;}if(k==='widow'&&st.type==='targets'&&c.targets.includes(id)){F.clear(s,id,'widow-knower');c.secondary='';c.result='寡妇选择自己中毒，不给善良玩家知情信息。';c.index=plan.steps.length-1;}c.done=c.index>=plan.steps.length;
     if(c.done){const item=E.night(s).find(x=>x.pid===id&&F.key(x.role)===F.key(c.role));if(item&&!s.completed.includes(item.key))E.complete(s,item.key,c.targets,c.result+(failed?'（能力失效，仅模拟）':''));else if(s.phase==='night'){const oldKey=id+':'+c.role;if(!s.completed.includes(oldKey)){s.completed.push(oldKey);s.nightRecords.push({phase:E.label(s),key:oldKey,pid:id,targets:c.targets,result:c.result,skipped:false});}}s.roleActions||=[];s.roleActions.push({source:id,role:k,kind:'flow',phase:E.label(s),targets:c.targets,result:c.result,blocked:failed});}
     save(s,c);F.sync(s);compactBefore(before,s);return c;
   }
   function judgeEffect(s,p,k,c,st,failed){
     const id=p.id,target=E.player(s,c.targets[0]),r=E.role(s,c.role1),out=st.outcome;
     if(out==='sweetheart'&&p.alive)throw Error('先标记心上人死亡。');
+    root.ClockChristmas?.failedJudge(s,p,c,st,failed);
     if(!out||(failed&&out!=='amnesiac'))return;
+    if(root.ClockChristmas?.judge(s,p,c,st,k))return;
     const once=['philosopher','bonecollector'];if(once.includes(out)&&p.used)throw Error('该每局一次能力已经使用。');
     if(['kill','fanggu','vigormortis','imp','nodashii','gambler','grandmother','harlot'].includes(out)&&!['死亡','存活'].includes(c.outcome))throw Error('请选择本次实际死亡或存活结果。');
     if(['kill','fanggu','vigormortis','imp','nodashii'].includes(out)&&s.history.some(h=>h.phase===E.label(s)&&h.type==='特殊规则'&&h.text.startsWith('麻脸巫婆创造恶魔'))&&!c.reason.trim())throw Error('本夜麻脸巫婆创造了恶魔，请填写实际死亡或存活的裁定依据。');

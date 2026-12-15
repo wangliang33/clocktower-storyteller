@@ -3,9 +3,9 @@
   const E=root.ClockEngine;
   const key=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
   const roleAliases={陌客:'recluse',诺达鲺:'nodashii',气球驾驶员:'balloonist',集骨者:'bonecollector',流莺:'harlot',咖啡师:'barista',学徒:'apprentice',乞丐:'beggar',人质先生:'hostage'};
-  const identity=r=>roleAliases[r?.name]||key((root.CLOCK_DATA?.roles||[]).find(x=>x.name===r?.name&&x.edition!=='custom')?.id||r?.id);
+  const identity=r=>roleAliases[r?.name]||key(r?.official_id||(root.CLOCK_DATA?.roles||[]).find(x=>x.name===r?.name&&x.edition!=='custom')?.id||r?.id);
   const rid=(s,p)=>identity(E.role(s,p?.role));
-  const abilityRid=(s,p)=>p?.shownRole?identity(E.role(s,p.shownRole)):rid(s,p);
+  const abilityRid=(s,p)=>(p?.shownRole||p?.kaidouAbility)?identity(E.role(s,p.shownRole||p.kaidouAbility)):rid(s,p);
   const kinds={poison:'中毒',drunk:'醉酒',disabled:'失去能力',protect:'保护',info:'信息',reminder:'提醒'};
   const statusKind=t=>t.kind||(/中毒|毒/.test(t.text)?'poison':/醉酒/.test(t.text)?'drunk':/保护/.test(t.text)?'protect':'reminder');
   const has=(p,k)=>p.statuses.some(t=>!t.suspended&&statusKind(t)===k);

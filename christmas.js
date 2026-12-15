@@ -1,0 +1,108 @@
+(function(root){
+  'use strict';
+  const E=root.ClockEngine,F=root.ClockEffects,Q=root.ClockFlow;
+  const kind=(s,p)=>p?.demonRole?'demon':E.role(s,p?.role)?.team;
+  const demon=(s,p)=>kind(s,p)==='demon';
+  const board=s=>/圣诞夜惊魂/.test(s.scriptTitle||'')||s.customRoles.some(r=>F.identity(r)==='kaidou');
+  const step=(type,title,help,extra={})=>({type,title,help,...extra});
+  const pick=(help,extra={})=>step('targets','记录选择',help,{count:1,...extra});
+  const judge=(outcome,help)=>step('judge','确认能力效果',help,{outcome});
+  const rs=(help,extra={})=>step('role','选择角色',help,extra);
+  const info=help=>step('info','展示与记录信息',help);
+  function definition(s,p,k,first){
+    const r=E.role(s,p.shownRole||p.role);let a;
+    if(k==='kaidou')a=[step('option','是否更换能力','不选择则保留上次能力；选择在场角色将失去旧能力，且不获得新能力。',{options:['选择角色','不选择']}),rs('选择本剧本角色；可选在场角色，但不会获得其能力。',{optional:true}),judge('christmas-kaidou','实际身份仍为怪盗；成功获得能力后公开公告，恶魔能力会暂停真实恶魔自身唤醒。'),info('向全体公开获得的能力，不公开怪盗座位。')];
+    else if(k==='perjurygenius')a=[rs('爪牙只选角色，不选受骗玩家。'),step('option','说书人决定是否欺骗','允许无事发生；疯狂指令只是假信息，不附带真实处决惩罚。',{options:['无事发生','私下假信息','公开假公告']}),pick('由说书人选择受骗玩家；公开公告或无事发生时可留空。守夜人可另选第二名玩家作为假守夜人。',{count:null}),step('role2','虚假疯狂指令的角色','假洗脑指令时由说书人选善良角色，其他情况留空。',{team:'good',optional:true}),judge('christmas-perjury','只制造假信息，不发动所选角色的真实能力。'),info('展示文本不会标为“假信息”，也不包含真实疯狂惩罚；请核对再展示。')];
+    else if(k==='kazali'&&s.round===1&&s.kazaliSetup)a=[pick('选择成为爪牙的玩家，可选择莽夫；不可选择自己或已选玩家。',{noSelf:true,living:true}),rs('选择本剧本中尚未使用的爪牙角色。',{team:'minion'}),judge('christmas-kazali','每确认一位就转变角色与邪恶阵营；全部选择完成前重复此流程。')];
+    else if(k==='kazali'||k==='hostage')a=[pick('从第二夜起选择攻击目标。'),judge('christmas-kill','自动核对醉毒、半兽人阻止恶魔死亡和保护；特殊死亡需记录理由。')];
+    else if(k==='lycanthrope')a=[pick('选择存活玩家，可选自己。',{living:true}),judge('christmas-lycanthrope','只有善良且非“被当作邪恶”的玩家实际死亡，才阻止本夜恶魔造成死亡。')];
+    else if(k==='assassin')a=[step('option','是否使用能力','每局一次，首夜不能使用。',{options:['使用','不使用']}),pick('选择攻击玩家；不用能力时可留空。',{count:null}),judge('christmas-assassin','刺客穿透免死，但醉毒或失能时无效；莽夫触发可令刺客醉酒。')];
+    else if(k==='fearmonger')a=[pick('选择恐惧目标。'),judge('christmas-fearmonger','首次或更换目标时向全体公告，不公开目标。'),info('公告：恐惧之灵选择了新的玩家。')];
+    else if(k==='nightwatchman')a=[step('option','是否使用能力','每局一次。',{options:['使用','不使用']}),pick('使用时选择一名玩家；不用时可留空。',{count:null}),judge('christmas-nightwatchman','让守夜人闭眼后，通知目标谁是守夜人。'),info('由所选座位自动生成信息。')];
+    else if(k==='leviathan')a=[judge('christmas-leviathan','向全体公告利维坦在场及当前天数；没有夜间杀人选择。'),info('公告会自动生成；第五天结束及善良被处决数量另行判胜。')];
+    else if(k==='gossip')a=[step('ability','记录白天声明','写入当天公开声明。'),step('option','声明是否正确','由说书人判断。',{options:['正确','错误','未声明']}),pick('声明正确时由说书人指定死亡者（不会触发莽夫）。',{count:null}),judge('christmas-gossip','只有健康造谣者正确声明才造成死亡。')];
+    else if(k==='tinker')a=[step('option','是否死亡','由说书人决定。',{options:['死亡','存活']}),judge('christmas-tinker','核对能力有效与免死；白天也可从玩家面板处理。')];
+    else if(k==='occultist')a=[info('私下记录正确信息；若本局因其能力减少外来者，则必须给错。卡扎力选择后的外来者数少于基础配置时也算减少。')];
+    else if(k==='goon')a=[step('ack','核对首个夜间玩家选择','第一位用自身能力选择莽夫的玩家立即醉酒至下个黄昏，莽夫转为其阵营。说书人的选择不触发；卡扎力选爪牙依照相克。')];
+    else if(k==='mayor')a=[step('ack','核对镇长胜利与转移死亡','三人存活且白天无处决可获胜；本剧本利维坦在场、第五天无处决且镇长健康存活时，善良获胜。夜间转移死亡需记录具体替死玩家。')];
+    else if(k==='hatter')a=[step('ack','处理帽匠茶会','健康帽匠死亡后，使用下方茶会面板；分别让爪牙、恶魔选同类型的新角色，可不换，不允许重复。夜间死亡在当前能力结算后立即处理。')];
+    else if(k==='balloonist'&&/直到/.test(r.ability))a=[pick('说书人选择尚未得知过类型的玩家；本版各类型只得知一次，不是仅比较上一夜。'),info('只展示玩家座位；角色类型由系统记忆，不告知玩家。')];
+    if(!a)return null;
+    const steps=[step('ack','核对技能发动',r.ability),...a,step('ack','确认结束行动','确认效果与信息已处理。')];return {role:k,roleId:r.id,name:r.name,known:true,first,source:(first?r.firstNightReminder:r.otherNightReminder)||r.ability,steps,legacySteps:steps};
+  }
+  function announce(s,text){s.christmasAnnouncements||=[];s.christmasAnnouncements.push({phase:E.label(s),text});E.log(s,text,'公开公告');}
+  const oldBalloon=(s,c)=>/直到/.test(E.role(s,c.role)?.ability||'');
+  function beforeConfirm(s,p,c,st,k){
+    if(st.type==='targets'&&k==='balloonist'&&oldBalloon(s,c)&&!F.impaired(s,p)&&!c.override){const seen=Object.values(s.actionSessions||{}).filter(x=>x.actor===p.id&&x.done&&x.key!==c.key).map(x=>x.balloonType);if(seen.includes(kind(s,E.player(s,c.targets[0]))))throw Error('本版气球驾驶员不能重复得知同一角色类型。');c.balloonType=kind(s,E.player(s,c.targets[0]));}
+    if(st.type==='targets'&&s.phase==='night'&&c.targets.length&&['snakecharmer','innkeeper','gambler','lycanthrope','assassin','widow','fearmonger','nightwatchman','hostage','kazali'].includes(k)&&!(k==='kazali'&&s.kazaliSetup&&!s.kazaliSetup.resolved)){
+      for(const id of c.targets){const t=E.player(s,id);if(F.abilityRid(s,t)==='goon'&&F.active(s,t)&&t.goonRound!==s.round){t.goonRound=s.round;const mark=F.mark(s,p.id,'莽夫 · 醉酒',t.id,'drunk','permanent','goon');mark.expiry='next-night';if(!(board(s)&&t.initialEvil))t.team=p.team;E.log(s,`${t.name}被首次选择，选择者醉酒；当前阵营${t.team==='evil'?'邪恶':'善良'}`,'特殊规则');}}
+    }
+  }
+  function refreshInfo(s,c){const k=F.identity(E.role(s,c.role)),p=E.player(s,c.actor);let text;
+    if(k==='leviathan')text=`利维坦在场；即将进入第${s.round}个白天。`;
+    if(k==='nightwatchman')text=c.option==='不使用'?'本次不使用能力。':c.targets.length?`告知${F.names(s,c.targets)}：${E.playerName(s,p)}是守夜人。`:'';
+    if(k==='kaidou')text=c.option==='不选择'?'保留上次获得的能力。':c.gained?`怪盗获得了${E.role(s,c.role1)?.name}的能力。`:'本次没有获得新能力。';
+    if(k==='perjurygenius'){const selected=F.identity(E.role(s,c.role1)),claimed=E.role(s,c.role2);text=c.option==='无事发生'?'本次无事发生。':selected==='widow'?'寡妇在场。':selected==='fearmonger'?'恐惧之灵选择了新的玩家。':selected==='leviathan'?`利维坦在场，现在是第${s.round}个白天。`:selected==='nightwatchman'&&c.targets.length?`${F.names(s,[c.targets[1]||s.players.find(x=>x.id!==c.targets[0]&&x.id!==c.actor)?.id])}是守夜人。`:selected==='cerenovus'&&claimed?`明天请疯狂地证明自己是${claimed.name}。`:selected==='vizier'&&c.targets.length?`${F.names(s,c.targets)}是维齐尔。`:'';}
+    if(k==='occultist'){const alive=s.players.filter(x=>x.alive),actual=alive.filter(x=>x.team==='evil').length,falseInfo=s.occultistReduced||F.impaired(s,p),number=falseInfo?(actual+1)%(alive.length+1):actual;text=`当前存活玩家中，邪恶阵营有${number}人。`;}
+    if(text&&(!c.manualResult||!c.result)){c.result=text;c.autoResult=text;}
+  }
+  function kill(s,p,c,target,assassin=false){
+    if(!target)throw Error('请选择死亡目标。');
+    if(!target.alive)return;
+    const evilAbility=demon(s,p)||E.role(s,c.role)?.team==='demon';
+    if(!assassin&&evilAbility&&s.lycanBlockRound===s.round)throw Error('半兽人已经杀死善良玩家，本夜恶魔不能造成死亡。');
+    if(!assassin&&F.has(target,'protect')&&!c.reason?.trim())throw Error('目标有保护；需记录仍然死亡的规则依据。');
+    if(!assassin&&F.abilityRid(s,target)==='mayor'&&F.active(s,target)&&!c.reason?.trim())throw Error('镇长可能转移死亡；请记录死亡裁定依据。');
+    E.death(s,target.id,`${E.role(s,c.role)?.name}能力${c.reason?'：'+c.reason:''}`);
+  }
+  function judgeEffect(s,p,c,st,k){const out=st.outcome,t=E.player(s,c.targets[0]),r=E.role(s,c.role1);
+    if(out==='snakecharmer'&&t?.demonRole){const old=p.role,team=p.team,marker=t.demonRole;p.role=t.role;p.shownRole='';p.team=t.team;p.demonRole=marker;t.role=old;t.shownRole='';t.team=team;delete t.demonRole;s.hostageSetup.target=p.id;s.hostageSetup.originalRole=p.role;F.mark(s,t.id,'舞蛇人 · 中毒',t.id,'poison','permanent');c.resolution={swapped:true,demonRole:p.role,actorTeam:p.team,targetTeam:t.team};E.log(s,'舞蛇人命中人质：交换原角色及阵营，并转移恶魔标记','角色变化');return true;}
+    if(!out?.startsWith('christmas-'))return false;
+    if(out==='christmas-kazali'){const setup=s.kazaliSetup;if(!setup||setup.resolved)throw Error('卡扎力初始选爪牙已经完成。');if(!t||t.id===p.id||setup.selected.includes(t.id)||r?.team!=='minion'||!E.inScript(s,r)||setup.roles.includes(F.identity(r)))throw Error('请选择不同的玩家与本剧本爪牙角色。');E.assign(s,t.id,r.id,'卡扎力首夜指定邪恶爪牙');t.initialEvil=true;setup.selected.push(t.id);setup.roles.push(F.identity(r));if(setup.selected.length===setup.count){setup.resolved=true;s.occultistReduced=s.players.filter(x=>kind(s,x)==='outsider').length<(E.counts[s.players.length]?.[1]||0);}else{c.repeat=true;}}
+    if(out==='christmas-kaidou'&&c.option==='选择角色'){if(!r||!E.inScript(s,r))throw Error('请选择本剧本角色。');if(F.identity(r)==='leviathan'&&s.round>5)throw Error('第五个白天之后不能获得利维坦能力。');p.shownRole='';p.kaidouAbility='';F.clear(s,p.id);c.gained=!s.players.some(x=>F.rid(s,x)===F.identity(r)||x.demonRole&&F.identity(E.role(s,x.demonRole))===F.identity(r));if(c.gained){p.kaidouAbility=r.id;p.used=false;announce(s,`怪盗获得了${r.name}的能力。`);if(F.identity(r)==='goon')p.initialEvil=true;}}
+    if(out==='christmas-perjury'){const selected=F.identity(r),privateRoles=['widow','nightwatchman','cerenovus'],publicRoles=['fearmonger','leviathan','vizier'];if(c.option==='私下假信息'&&(!t||!privateRoles.includes(selected)))throw Error('私下假信息请选择寡妇、守夜人或洗脑师，并选择受骗玩家；其他角色可选择无事发生。');if(c.option==='私下假信息'&&selected==='cerenovus'&&!E.role(s,c.role2))throw Error('请选择虚假疯狂指令要求的善良角色。');if(c.option==='公开假公告'){if(!publicRoles.includes(selected)||!c.result.trim())throw Error('公开假公告只能模拟恐惧之灵、利维坦或维齐尔的公开信息。');announce(s,c.result);}}
+    if(out==='christmas-fearmonger'){if(!t)throw Error('请选择恐惧目标。');if(p.fearTarget!==t.id)announce(s,'恐惧之灵选择了新的玩家。');p.fearTarget=t.id;}
+    if(out==='christmas-nightwatchman'||out==='christmas-assassin'){if(c.option==='使用'){if(p.used)throw Error('每局一次能力已经使用。');if(!t||c.targets.length!==1)throw Error('使用能力必须选择一名玩家。');p.used=true;if(out==='christmas-assassin'){if(s.round===1)throw Error('刺客首夜不能使用。');kill(s,p,c,t,true);}}}
+    if(out==='christmas-lycanthrope'){if(!t)throw Error('请选择目标。');if(t.team==='good'&&!t.statuses.some(x=>x.slot==='lycan-evil'&&!x.suspended)){if(c.outcome==='存活')return true;kill(s,p,c,t);if(!t.alive)s.lycanBlockRound=s.round;}}
+    if(out==='christmas-kill'){if(!['死亡','存活'].includes(c.outcome))throw Error('请选择死亡或存活结果。');if(c.outcome==='死亡')kill(s,p,c,t);}
+    if(out==='christmas-gossip'&&c.option==='正确')kill(s,p,c,t);
+    if(out==='christmas-tinker'&&c.option==='死亡')kill(s,p,c,p);
+    if(out==='christmas-leviathan')announce(s,`利维坦在场；即将进入第${s.round}个白天。`);
+    return true;
+  }
+  const baseNight=E.night;E.night=function(s){let list=baseNight(s);if(board(s)){for(const item of list){const order={dusk:0,'minion-info':7,'demon-info':7.1,dawn:100}[item.key];if(order!==undefined)item.order=order;}}
+    if(s.hostageSetup){list=list.filter(x=>!['minion-info','demon-info'].includes(x.key));const p=E.player(s,s.hostageSetup.target),r=E.role(s,p?.demonRole);if(p?.alive&&r&&s.round>1)list.push({key:p.id+':'+r.id,pid:p.id,role:r.id,name:`人质先生（保留${E.role(s,p.role)?.name}）`,order:r.otherNight,ability:r.ability,guide:r.otherNightReminder,condition:'独立恶魔能力；原角色行动仍保留'});}
+    const thieves=s.players.filter(p=>F.rid(s,p)==='kaidou'&&p.kaidouAbility&&F.active(s,p));for(const p of thieves){const r=E.role(s,p.kaidouAbility),order=s.round===1?r.firstNight:r.otherNight;if(r.team==='demon')list=list.filter(x=>!x.pid||!demon(s,E.player(s,x.pid))||E.role(s,x.role)?.team!=='demon');if(order>0)list.push({key:p.id+':'+r.id,pid:p.id,role:r.id,name:'怪盗 → '+r.name,order:Math.max(order,s.round===1?11.01:1.01),ability:r.ability,guide:(s.round===1?r.firstNightReminder:r.otherNightReminder)||r.ability,condition:'获得能力；真实身份仍为怪盗'});}
+    list=list.filter(item=>{const r=E.role(s,item.role);if(F.identity(r)!=='balloonist'||!/直到/.test(r.ability))return true;const seen=new Set(Object.values(s.actionSessions||{}).filter(c=>c.actor===item.pid&&c.done&&c.balloonType).map(c=>c.balloonType));return [...new Set(s.players.map(p=>kind(s,p)))].some(type=>!seen.has(type));});
+    return list.sort((a,b)=>a.order-b.order);};
+  const baseDeath=E.death;E.death=function(s,id,reason){const p=E.player(s,id),hatter=F.abilityRid(s,p)==='hatter'&&F.active(s,p);baseDeath(s,id,reason);if(hatter)s.hatterTea={round:s.phase==='day'?s.round+1:s.round,deathDay:s.round,done:[],pending:true};};
+  function tea(s,id,newRole,cover=''){
+    const p=E.player(s,id),r=E.role(s,newRole),pending=s.hatterTea;
+    if(!pending?.pending||s.phase!=='night'||pending.round!==s.round||!p?.alive||!['minion','demon'].includes(kind(s,p))||pending.done.includes(id))throw Error('当前玩家没有待处理的茶会。');
+    if(!r||r.team!==kind(s,p)||!E.inScript(s,r))throw Error('茶会必须选本剧本相同角色类型。');
+    const unchanged=r.id===(p.demonRole||p.role);
+    if(!unchanged){
+      if(F.identity(r)==='leviathan'&&pending.deathDay>=5)throw Error('帽匠第五天或以后死亡，不能变成利维坦。');
+      if(s.players.some(x=>x.id!==id&&(F.rid(s,x)===F.identity(r)||F.identity(E.role(s,x.demonRole))===F.identity(r))))throw Error('不能选择已在场角色。');
+      const team=p.team;delete p.kaidouAbility;
+      if(F.identity(r)==='hostage'){
+        const chosen=E.role(s,cover);
+        if(chosen?.team!=='townsfolk'||!s.bluffs.includes(cover))throw Error('请选择恶魔伪装中的镇民角色。');
+        E.assign(s,id,cover,'帽匠茶会成为人质');p.demonRole=r.id;
+        s.hostageSetup={role:r.id,resolved:true,target:id,originalRole:cover};
+      }else{delete p.demonRole;E.assign(s,id,r.id,'帽匠茶会');}
+      p.team=team;
+    }
+    pending.done.push(id);
+    pending.pending=s.players.some(x=>x.alive&&['minion','demon'].includes(kind(s,x))&&!pending.done.includes(x.id));
+  }
+  const baseNext=E.next;E.next=function(s){if(s.kazaliSetup&&!s.kazaliSetup.resolved&&s.phase==='night')throw Error('请先完成卡扎力初始选爪牙。');if(s.hatterTea?.pending&&s.phase==='night'&&s.hatterTea.round===s.round)throw Error('请先完成帽匠茶会。');if(s.phase==='night'){F.sync(s);s.innkeeperLastNight={round:s.round,players:s.players.filter(p=>p.statuses.some(t=>t.slot==='innkeeper-protect'&&!t.suspended)).map(p=>p.id)};}if(s.phase==='setup'){for(const p of s.players)p.initialEvil=p.team==='evil';const lycan=s.players.find(p=>F.abilityRid(s,p)==='lycanthrope');if(lycan&&!s.players.some(p=>p.statuses.some(t=>t.slot==='lycan-evil'))){const target=s.players.find(p=>p.team==='good'&&p.id!==lycan.id)||lycan;F.mark(s,target.id,'半兽人 · 被当作邪恶',lycan.id,'reminder','permanent','lycan-evil');}}
+    if(s.phase==='day'){const levi=s.players.some(p=>(F.abilityRid(s,p)==='leviathan'||F.identity(E.role(s,p.kaidouAbility))==='leviathan')&&F.active(s,p)),mayor=s.players.find(p=>F.abilityRid(s,p)==='mayor'&&F.active(s,p));if(levi&&s.round>=5){s.winner=mayor&&!s.executed?'good':'evil';E.log(s,s.winner==='good'?'第五天无处决，镇长令善良获胜':'第五天结束，利维坦令邪恶获胜','胜负');return;}if(mayor&&E.alive(s)===3&&!s.executed){s.winner=mayor.team;return;}}
+    baseNext(s);};
+  const baseExecute=E.execute;E.execute=function(s,killed=true){const target=E.player(s,s.block?.id),from=s.block?.from;const levi=s.players.some(p=>(F.abilityRid(s,p)==='leviathan'||F.identity(E.role(s,p.kaidouAbility))==='leviathan')&&F.active(s,p));if(levi&&F.abilityRid(s,E.player(s,from))==='leviathan'&&s.innkeeperLastNight?.round===s.round&&s.innkeeperLastNight.players.includes(target?.id))killed=false;baseExecute(s,killed);if(levi&&s.history.filter(h=>h.type==='处决'&&h.team==='good').length>1)s.winner='evil';const fear=E.player(s,from);if(fear?.fearTarget===target?.id&&F.abilityRid(s,fear)==='fearmonger'&&F.active(s,fear))s.winner=target.team==='good'?'evil':'good';};
+  function blocked(s,p,k){if(k==='hostage'&&p.demonRole)return !p.alive||F.has(p,'poison')||F.has(p,'drunk')||F.disabled(s,p);}
+  function failedJudge(s,p,c,st,failed){if(failed&&['christmas-assassin','christmas-nightwatchman'].includes(st.outcome)&&c.option==='使用'){if(p.used)throw Error('每局一次能力已经使用。');if(c.targets.length!==1)throw Error('使用能力必须选择一名玩家。');p.used=true;}}
+  const baseValidate=E.validate;E.validate=function(input){const s=E.copy(input),h=s.hostageSetup,p=h&&E.player(s,h.target);if(h?.resolved&&h.originalRole&&p&&F.rid(s,p)==='hostage'){p.role=h.originalRole;p.demonRole=h.role;}return baseValidate(s);};
+  E.characterType=kind;E.isDemon=demon;
+  root.ClockChristmas={definition,beforeConfirm,refreshInfo,judge:judgeEffect,oldBalloon,tea,kind,demon,board,blocked,failedJudge};
+})(typeof window!=='undefined'?window:globalThis);

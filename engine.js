@@ -26,11 +26,13 @@
     const c=[...(manual?s.draw.counts:counts[n]||[])];
     if(!c.length)return null;
     if(s.hostageSetup&&!s.hostageSetup.resolved){c[0]++;c[3]--;}
+    if(s.kazaliSetup&&!s.kazaliSetup.resolved){c[0]+=c[2];c[2]=0;}
     if(manual)return c;
     const hasRole=id=>s.players.some(p=>(root.ClockEffects?.rid(s,p)||p.role)===id);
     if(hasRole('baron')){c[0]-=2;c[1]+=2;}
     if(hasRole('fanggu')){c[0]--;c[1]++;}
     if(hasRole('vigormortis')&&c[1]>0){c[0]++;c[1]--;}
+    if(s.players.some(p=>(root.ClockEffects?.rid(s,p)||p.role)==='balloonist'&&/直到/.test(role(s,p.role)?.ability))){c[0]--;c[1]++;}
     return c;
   };
   function log(s,text,type='操作',detail='') {
@@ -97,11 +99,11 @@
     return list.sort((a,b)=>a.order-b.order);
   }
   function complete(s,key,targets=[],result='',skipped=false) {
-    const item=night(s).find(x=>x.key===key);if(!item)throw Error('该行动已不在当前夜序中。');
+    const item=root.ClockEngine.night(s).find(x=>x.key===key);if(!item)throw Error('该行动已不在当前夜序中。');
     if(s.completed.includes(key))throw Error('该行动已完成。');
     if(key==='hostage-setup'){
       const target=player(s,targets[0]);if(skipped||targets.length!==1||!target?.alive||target.team!=='good')throw Error('人质首夜必须选择一名存活的善良玩家。');
-      const originalRole=target.role;assign(s,target.id,s.hostageSetup.role,'首夜爪牙选定人质');Object.assign(s.hostageSetup,{resolved:true,target:target.id,originalRole});
+      const originalRole=target.role;target.demonRole=s.hostageSetup.role;target.team='evil';Object.assign(s.hostageSetup,{resolved:true,target:target.id,originalRole});log(s,`${target.name}成为邪恶人质先生；保留${role(s,originalRole)?.name}角色与能力`,'角色变化');
     }
     s.completed.push(key);
     if(key==='poppy-recognition'){s.poppyRecognitionPending=false;s.poppyRecognitionDone=true;}
@@ -129,7 +131,7 @@
     v.voters.forEach(id=>{const p=player(s,id);if(!p.alive)p.ghost=false;});
     s.nominations.push(copy(v));
     if(v.count>=v.threshold){
-      if(!s.block||v.count>s.block.count)s.block={id:v.to,count:v.count,tied:false};
+      if(!s.block||v.count>s.block.count)s.block={id:v.to,from:v.from,count:v.count,tied:false};
       else if(v.count===s.block.count)s.block={id:'',count:v.count,tied:true};
     }
     log(s,`${player(s,v.to).name} 获得 ${v.count} 票`,'投票',`通过门槛：${v.threshold}；投票者：${v.voters.map(id=>player(s,id).name).join('、')||'无'}`);
@@ -140,8 +142,8 @@
     const p=player(s,s.block.id);s.executed=p.id;
     log(s,`${p.name} 被处决${killed?'':'但未死亡'}`,'处决',killed?'处决并死亡':'说书人裁定能力阻止死亡');
     s.history[0].playerId=p.id;
-    s.history[0].team=p.team;s.history[0].role=p.role;s.history[0].category=role(s,p.role)?.team;
-    if(killed&&p.alive)death(s,p.id,'处决');
+    s.history[0].team=p.team;s.history[0].role=p.role;s.history[0].category=root.ClockEngine.characterType?.(s,p)||role(s,p.role)?.team;
+    if(killed&&p.alive)root.ClockEngine.death(s,p.id,'处决');
     s.block=null;
   }
   function validate(s) {

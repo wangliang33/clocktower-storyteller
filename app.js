@@ -48,7 +48,7 @@
     document.documentElement.dataset.theme=state.phase==='night'?'night':'day';
     if(state.draw?.active&&window.ClockDraw){window.ClockDraw.renderPrivate();return;}
     const list=E.night(state), current=currentNight(), n=state.players.length, live=E.alive(state), assigned=state.players.filter(x=>x.role).length;
-    const exp=E.expected(state), actual=['townsfolk','outsider','minion','demon'].map(t=>state.players.filter(x=>r(x.role)?.team===t).length);
+    const exp=E.expected(state), actual=['townsfolk','outsider','minion','demon'].map(t=>state.players.filter(x=>(E.characterType?.(state,x)||r(x.role)?.team)===t).length);
     const mismatch=exp&&actual.some((x,i)=>x!==exp[i]);
     const isGrid=state.layout==='grid';
     $('#app').className=(ui.public?'public ':'')+'mobile-'+(ui.mobileView||'board');
@@ -258,7 +258,39 @@
   document.addEventListener('input',event=>{const el=event.target;if(el.id==='night-result')ui.result=el.value;searchRoles(event);if(el.id==='cue-input')$('#cue-preview').textContent=el.value||'提示卡预览';});
   document.addEventListener('change',event=>{if(event.target.id==='role-scope'){ui.roleScope=event.target.value;if($('#role-reason'))ui.modal.reason=$('#role-reason').value;drawModal();}});
   document.addEventListener('keydown',event=>{if(event.key==='Escape'){if(ui.cue){ui.cue='';$('#overlay-root').innerHTML='';}else closeModal();return;}if(ui.modal||ui.cue||$('#overlay-root .modal')||state.draw?.active){if(event.key==='Tab'){const nodes=[...$('#overlay-root').querySelectorAll('button:not(:disabled),input,textarea,select,a[href]')].filter(x=>!x.hidden);const first=nodes[0],last=nodes.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}return;}if(['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='z'){event.preventDefault();document.querySelector(`[data-action="${event.shiftKey?'redo':'undo'}"]`)?.click();}});
-  $('#import-file').addEventListener('change',async event=>{const file=event.target.files[0];if(!file)return;try{if(file.size>5*1024*1024)throw Error('文件超过 5 MB，请导入较小的对局或剧本。');const raw=JSON.parse(await file.text());if(ui.importMode==='save'){const valid=E.validate(raw);confirm('恢复导入的对局',`将恢复「${valid.title}」和 ${valid.players.length} 名玩家；当前对局可先导出。`,()=>{mutate(s=>{Object.keys(s).forEach(k=>delete s[k]);Object.assign(s,valid);});ui.selected=state.players[0].id;ui.step='';ui.targets=[];ui.result='';closeModal();render();toast('对局已恢复');});}else{const input=Array.isArray(raw)?raw:raw.roles;if(!Array.isArray(input)||input.length>150)throw Error('剧本需为角色数组，最多 150 项。');const known=E.getRoles(state),custom=[],ids=new Set();let scriptTitle='自定义剧本';for(const entry of input){if(entry?.id==='_meta'){scriptTitle=String(entry.name||scriptTitle);continue;}const rawId=typeof entry==='string'?entry:entry?.id,id=window.CLOCK_DATA?.aliases[rawId]||rawId;if(typeof id!=='string'||!/^[a-zA-Z0-9_-]+$/.test(id))throw Error('角色 ID 不正确。');if(ids.has(id))continue;ids.add(id);const existing=known.find(x=>x.id===id);if(existing){custom.push({...existing,edition:'custom'});}else{if(!entry.name||!entry.ability||!teams[entry.team])throw Error(`未知角色 ${id} 需提供 name、ability 和有效 team。`);custom.push({...entry,id,edition:'custom',firstNight:Number(entry.firstNight)||0,otherNight:Number(entry.otherNight)||0,guide:entry.guide||entry.firstNightReminder||'按角色能力处理。'});}}if(!custom.length)throw Error('剧本没有可用角色。');mutate(s=>{s.customRoles=s.customRoles.filter(x=>!ids.has(x.id));s.customRoles.push(...custom);s.script='custom';E.log(s,'导入剧本：'+scriptTitle,'设置',`${custom.length} 个角色`);});closeModal();toast('自定义剧本已导入');}}catch(err){toast('导入失败：'+err.message);}});
+  $('#import-file').addEventListener('change',async event=>{
+    const file=event.target.files[0];if(!file)return;
+    try{
+      if(file.size>5*1024*1024)throw Error('文件超过 5 MB，请导入较小的对局或剧本。');
+      const raw=JSON.parse(await file.text());
+      if(ui.importMode==='save'){
+        const valid=E.validate(raw);
+        confirm('恢复导入的对局',`将恢复「${valid.title}」和 ${valid.players.length} 名玩家；当前对局可先导出。`,()=>{
+          mutate(s=>{Object.keys(s).forEach(k=>delete s[k]);Object.assign(s,valid);});
+          ui.selected=state.players[0].id;ui.step='';ui.targets=[];ui.result='';closeModal();render();toast('对局已恢复');
+        });
+      }else{
+        const input=Array.isArray(raw)?raw:raw.roles;
+        if(!Array.isArray(input)||input.length>150)throw Error('剧本需为角色数组，最多 150 项。');
+        const known=E.getRoles(state),custom=[],ids=new Set();let scriptTitle='自定义剧本',meta=null;
+        for(const entry of input){
+          if(entry?.id==='_meta'){scriptTitle=String(entry.name||scriptTitle);meta=entry;continue;}
+          const rawId=typeof entry==='string'?entry:entry?.id,id=window.CLOCK_DATA?.aliases[rawId]||rawId;
+          if(typeof id!=='string'||!/^[a-zA-Z0-9_-]+$/.test(id))throw Error('角色 ID 不正确。');
+          if(ids.has(id))continue;ids.add(id);
+          const existing=known.find(x=>x.id===id),overrides=typeof entry==='object'?entry:{};
+          const role={...existing,...overrides,id,edition:'custom'};
+          if(!role.name||!role.ability||!teams[role.team])throw Error(`未知角色 ${id} 需提供 name、ability 和有效 team。`);
+          custom.push({...role,firstNight:Number(role.firstNight)||0,otherNight:Number(role.otherNight)||0,guide:role.guide||role.firstNightReminder||'按角色能力处理。'});
+        }
+        if(!custom.length)throw Error('剧本没有可用角色。');
+        mutate(s=>{s.customRoles=custom;s.script='custom';s.scriptTitle=scriptTitle;s.draw=window.ClockAllocation.initial();
+          if(meta?.state?.length)s.globalReminders=[...(s.globalReminders||[]),{id:'script-'+Date.now(),name:scriptTitle+' · 附加规则',detail:JSON.stringify(meta.state,null,2)}];
+          E.log(s,'导入剧本：'+scriptTitle,'设置',`${custom.length} 个角色`);
+        });closeModal();toast('自定义剧本已导入');
+      }
+    }catch(err){toast('导入失败：'+err.message);}
+  });
   let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(!ui.modal&&!ui.cue)render();},150);});
   setInterval(()=>{if(timer.running){timer.remaining=Math.max(0,Math.ceil((timer.end-Date.now())/1000));const el=$('#timer-readout');if(el)el.textContent=timeText(timer.remaining);if(!timer.remaining){timer.running=false;render();toast('讨论时间到，可以进入提名。');}}},500);
   window.ClockBridge={state:()=>state,ui:()=>ui,currentNight,showCue,mutate,persist,render,toast,esc,token,roleImage,modal,closeModal,openModal,scriptName:()=>state.scriptTitle||scripts[state.script]||state.script};

@@ -98,8 +98,13 @@
         if(selected.demon.some(id=>identity(available.get(id))==='fanggu')){c[0]--;c[1]++;}
         if(selected.demon.some(id=>identity(available.get(id))==='vigormortis')&&c[1]>0){c[0]++;c[1]--;}
       }
-      pick('townsfolk',c[0]);pick('outsider',c[1]);bag=Object.values(selected).flat();
+      pick('townsfolk',c[0]);
+      if(!d.counts&&selected.townsfolk.some(id=>identity(available.get(id))==='balloonist'&&/直到/.test(available.get(id).ability))){c[0]--;c[1]++;const removable=selected.townsfolk.filter(id=>!fixed.includes(id)&&identity(available.get(id))!=='balloonist'&&!safe(s,id,d));const drop=removable[0]||selected.townsfolk.find(id=>!fixed.includes(id)&&identity(available.get(id))!=='balloonist');if(!drop)throw Error('气球驾驶员增加外来者，需要减少一名非固定镇民。');selected.townsfolk=selected.townsfolk.filter(id=>id!==drop);}
+      pick('outsider',c[1]);bag=Object.values(selected).flat();
     }
+    const kazali=bag.some(id=>identity(available.get(id))==='kazali');
+    if(kazali){const minions=bag.filter(id=>available.get(id).team==='minion');if(minions.some(id=>fixed.includes(id)))throw Error('卡扎力开局不能固定爪牙座位，首夜由恶魔指定。');const replacements=shuffle(roles.filter(r=>r.team==='townsfolk'&&!bag.includes(r.id)).map(r=>r.id));if(replacements.length<minions.length)throw Error('卡扎力初始替代镇民不足，请调整角色袋。');bag=bag.map(id=>minions.includes(id)?replacements.shift():id);d.kazaliCount=E.counts[s.players.length]?.[2]||minions.length;}
+    else delete d.kazaliCount;
     let remaining=shuffle(bag.filter(id=>!fixed.includes(id)));
     for(const [pid,id] of Object.entries(d.fixed))if(id)d.assignments[pid]=id;
     for(const pid of shuffle(d.newbies.filter(pid=>!d.assignments[pid]))){
@@ -143,6 +148,7 @@
     if(d.pending&&(d.pending.pid!==pid||d.pending.card!==card))throw Error('请确认刚才选中的牌。');
     const r=reveal(s,pid,card),shown=d.pending?.shownRole||d.covers[r.id],spec=recognition(s,r);
     d.usedCards=[...usedCards(s),card];E.assign(s,pid,spec?.replacement?shown:r.id,'线下抽牌');d.revealed.push(pid);d.pending=null;
+    if(identity(r)==='kazali'&&d.kazaliCount)s.kazaliSetup={actor:pid,count:d.kazaliCount,selected:[],roles:[],resolved:false};
     if(spec?.replacement)s.hostageSetup={role:r.id,placeholder:pid,initialRole:shown,resolved:false};
     else if(shown)E.player(s,pid).shownRole=shown;
     return r;
