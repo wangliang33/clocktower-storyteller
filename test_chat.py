@@ -119,6 +119,73 @@ with sync_playwright() as pw:
     page.locator('.chat-message.assistant').wait_for()
     page.reload();page.locator('[data-action=advisor-chat]').first.click()
     assert page.locator('.chat-message.user').count()==1
+    # Switching the script retains the game ID, but must start a fresh chat session.
+    retained_game=page.evaluate('ClockBridge.state().id')
+    page.locator('#chat-channel').select_option('trae')
+    page.locator('#chat-question').fill('切换剧本前的问题');page.locator('[data-chat=send]').click()
+    page.wait_for_function('!!ClockBridge.state().advisor.chat.waiting')
+    switched_request=page.evaluate('ClockBridge.state().advisor.chat.waiting')
+    page.locator('[data-action=library]').click()
+    page.locator('#library-script').select_option('tb');page.locator('[data-action=script-change]').click()
+    assert page.evaluate('ClockBridge.state().id')==retained_game
+    page.locator('[data-action=close-modal]').first.click();page.locator('[data-action=advisor-chat]').first.click()
+    assert page.locator('.chat-message').count()==0
+    assert page.locator('#chat-question').input_value()==''
+    assert page.locator('#chat-cue').input_value()==''
+    assert page.locator('[data-chat=send]').is_enabled()
+    page.wait_for_function('''async()=>{const b=await (await fetch('/api/bootstrap')).json();return (await (await fetch('/api/chat-requests',{headers:{'x-clock-token':b.token}})).json()).requests.length===0}''')
+    assert page.evaluate('''async(r)=>{const b=await (await fetch('/api/bootstrap')).json();return (await fetch('/api/chat-reply',{method:'POST',headers:{'x-clock-token':b.token,'Content-Type':'application/json'},body:JSON.stringify({id:r.id,revision:r.revision,text:'旧剧本回写'})})).status}''',switched_request)==409
+    slow_release.clear()
+    page.locator('#chat-channel').select_option('model')
+    page.locator('#chat-question').fill('跨局慢回答');page.locator('[data-chat=send]').click()
+    page.wait_for_function('ClockBridge.state().advisor.chat.messages.some(m=>m.content==="跨局慢回答")')
+    page.locator('[data-action=library]').click()
+    page.locator('#library-script').select_option('snv');page.locator('[data-action=script-change]').click()
+    page.locator('[data-action=close-modal]').first.click();page.locator('[data-action=advisor-chat]').first.click()
+    with page.expect_response(lambda r:r.url.endswith('/api/chat')) as obsolete:
+        slow_release.set()
+    assert obsolete.value.status==409
+    assert page.locator('.chat-message').count()==0
+    assert page.locator('#chat-question').input_value()==''
+    assert page.locator('.chat-room .advisor-error').count()==0
+    # Preparing another bag in setup also retains the game ID.
+    page.evaluate('ClockBridge.mutate(s=>{s.advisor.chat.messages=[{role:"user",content:"旧角色袋问题"}];s.advisor.chat.draft="旧草稿";s.advisor.chat.cue="旧展示信息"})')
+    page.locator('[data-action=draw-settings]').first.click()
+    page.locator('[data-action=draw-generate]').click();page.locator('[data-action=draw-prepare]').click()
+    assert page.evaluate('ClockBridge.state().id')==retained_game
+    page.locator('[data-action=draw-apply]').click();page.locator('[data-action=advisor-chat]').first.click()
+    assert page.locator('.chat-message').count()==0
+    assert page.locator('#chat-question').input_value()==''
+    assert page.locator('#chat-cue').input_value()==''
+    page.reload();page.locator('[data-action=advisor-chat]').first.click()
+    assert page.locator('.chat-message').count()==0
+    assert page.locator('#chat-question').input_value()==''
+    def seed_chat():
+        page.evaluate('ClockBridge.mutate(s=>{s.advisor.chat={messages:[{role:"user",content:"旧角色袋问题"}],draft:"旧草稿",cue:"旧展示信息",channel:"model"}})')
+    def clean_chat():
+        page.locator('[data-action=advisor-chat]').first.click()
+        assert page.locator('.chat-message').count()==0
+        assert page.locator('#chat-question').input_value()==''
+        assert page.locator('#chat-cue').input_value()==''
+    seed_chat()
+    page.locator('[data-action=draw-settings]').first.click()
+    page.locator('[data-action=draw-redraw]').click();page.locator('[data-action=draw-redraw-confirm]').click()
+    page.locator('[data-action=close-modal]').first.click();clean_chat()
+    seed_chat()
+    page.evaluate('ClockBridge.mutate(s=>ClockEngine.assign(s,"p1","washerwoman"))')
+    assert page.locator('.chat-message').count()==1
+    page.locator('[data-action=library]').click()
+    page.locator('#overlay-root [data-action=catalog-open]').click();page.locator('#catalog-search').fill('心理博弈v8.0.0')
+    page.locator('[data-action=catalog-detail]').first.click();page.locator('[data-action=catalog-use]').click()
+    page.locator('[data-action=close-modal]').first.click();clean_chat()
+    seed_chat()
+    script_file=Path(temp.name)/'chat-reset-script.json'
+    script_file.write_text(json.dumps([{'id':'_meta','name':'聊天重置测试'},'washerwoman','librarian','investigator','chef','empath','fortuneteller','monk','poisoner','spy','imp']))
+    page.locator('[data-action=library]').click()
+    with page.expect_file_chooser() as chooser:page.locator('[data-action=script-import]').click()
+    chooser.value.set_files(script_file)
+    page.wait_for_function('ClockBridge.state().scriptTitle==="聊天重置测试"')
+    clean_chat()
     layout_checks=0
     for width in [360,390,420,600,700,768,820,980,981,1100,1280,1366,1440,1920,2560]:
         page.set_viewport_size({'width':width,'height':900})

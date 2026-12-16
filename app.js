@@ -16,6 +16,7 @@
   const r=id=>E.role(state,id), p=id=>E.player(state,id), pname=id=>E.playerName(state,p(id));
   function toast(text){$('#toast').textContent=text;$('#toast').classList.add('toast');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('toast'),3500);}
   function persist(){try{localStorage.setItem(storageKey,JSON.stringify(state));saveError='';}catch(err){saveError='本地保存失败，请导出备份';} }
+  function resetChat(s){s.advisor||={};delete s.advisor.chat;s.advisor.chatSession=crypto.randomUUID();}
   function mutate(fn,success=''){const before=E.copy(state);try{fn(state);window.ClockEffects?.sync(state);window.ClockAdvisor?.capture(state);undo.push(before);if(undo.length>60)undo.shift();redo=[];persist();render();if(success)toast(success);}catch(err){state=before;toast(err.message);}}
   function roleImage(role){const data=window.CLOCK_DATA;return data?.icons[role?.id]||data?.icons[data?.roles.find(x=>x.name===role?.name&&x.team===role?.team&&data.icons[x.id])?.id];}
   function token(role){const image=roleImage(role);return `<span class="token ${role?.team||'unknown'}">${image?`<img src="${image}" alt="" loading="lazy">`:icon(role?.team==='demon'?'flame':role?.team==='minion'?'eye':role?.team==='outsider'?'moon':role?.team==='traveler'?'flag':role?'shield':'help')}</span>`;}
@@ -194,7 +195,7 @@
     if(a==='next'){nextPhase();return;}
     if(a==='phase-day'||a==='phase-night'){const want=a==='phase-day'?'day':'night';if(state.phase===want)return;if(state.phase==='setup'&&want==='day'){confirm('从布置直接进入白天','通常应先处理第一夜。确认线下已处理后，可进入第一天。',()=>{mutate(s=>{s.phase='day';s.round=1;E.log(s,'直接进入第 1 天','流程','说书人确认首夜已在线下处理');});goTab('votes');});}else nextPhase();return;}
     if(a==='library'){openModal('library');return;}
-    if(a==='script-change'){const script=$('#library-script').value;mutate(s=>{s.script=script==='wa'?'custom':script;s.scriptTitle=script==='wa'?'瓦釜雷鸣':'';if(script==='wa')s.customRoles=waGame().customRoles;s.draw=window.ClockAllocation.initial();E.log(s,'切换剧本：'+scripts[script],'流程');});closeModal();window.ClockDraw.settings();return;}
+    if(a==='script-change'){const script=$('#library-script').value;mutate(s=>{s.script=script==='wa'?'custom':script;s.scriptTitle=script==='wa'?'瓦釜雷鸣':'';if(script==='wa')s.customRoles=waGame().customRoles;s.draw=window.ClockAllocation.initial();resetChat(s);E.log(s,'切换剧本：'+scripts[script],'流程');});closeModal();window.ClockDraw.settings();return;}
     if(a==='bluffs-cue'){if(state.bluffs.length!==3)throw Error('请先准备三个恶魔伪装。');showCue('你的三个伪装角色：'+state.bluffs.map(id=>r(id)?.name||id).join('、'));return;}if(a==='bluffs-regenerate'){mutate(s=>window.ClockEffects.prepareBluffs(s,true),'已重新准备恶魔伪装');openRoles('bluffs');return;}if(a==='assign'||a==='role-library'||a==='shown'||a==='bluffs'){openRoles(a==='shown'?'shown':a==='bluffs'?'bluffs':a==='role-library'?'browse':'assign');return;}
     if(a==='role-detail'){openModal('detail',{id});return;}
     if(a==='role-team'){if($('#role-reason'))ui.modal.reason=$('#role-reason').value;ui.roleTeam=target.dataset.team;drawModal();return;}
@@ -287,6 +288,7 @@
         }
         if(!custom.length)throw Error('剧本没有可用角色。');
         mutate(s=>{s.customRoles=custom;s.script='custom';s.scriptTitle=scriptTitle;s.draw=window.ClockAllocation.initial();
+          resetChat(s);
           if(meta?.state?.length)s.globalReminders=[...(s.globalReminders||[]),{id:'script-'+Date.now(),name:scriptTitle+' · 附加规则',detail:JSON.stringify(meta.state,null,2)}];
           E.log(s,'导入剧本：'+scriptTitle,'设置',`${custom.length} 个角色`);
         });closeModal();toast('自定义剧本已导入');
@@ -295,7 +297,7 @@
   });
   let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(!ui.modal&&!ui.cue)render();},150);});
   setInterval(()=>{if(timer.running){timer.remaining=Math.max(0,Math.ceil((timer.end-Date.now())/1000));const el=$('#timer-readout');if(el)el.textContent=timeText(timer.remaining);if(!timer.remaining){timer.running=false;render();toast('讨论时间到，可以进入提名。');}}},500);
-  window.ClockBridge={state:()=>state,ui:()=>ui,currentNight,showCue,mutate,persist,render,toast,esc,token,roleImage,modal,closeModal,openModal,scriptName:()=>state.scriptTitle||scripts[state.script]||state.script};
+  window.ClockBridge={state:()=>state,ui:()=>ui,currentNight,showCue,resetChat,mutate,persist,render,toast,esc,token,roleImage,modal,closeModal,openModal,scriptName:()=>state.scriptTitle||scripts[state.script]||state.script};
   function saveTimer(){try{localStorage.setItem(storageKey+'-timer',JSON.stringify(timer));}catch(e){toast('计时设置未能保存，请检查浏览器存储权限。');}}
   function renderPublic(){
     $('.board-heading p').textContent=`${phaseName()} · ${state.players.filter(x=>x.alive).length} 人存活 · ${state.players.filter(x=>!x.alive).length} 人死亡`;

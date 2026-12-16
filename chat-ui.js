@@ -5,10 +5,11 @@
   const esc=x=>B().esc(x),button=(a,t,extra='')=>`<button type="button" data-chat="${a}" ${extra}>${t}</button>`;
   function state(){const s=B().state();s.advisor||={};return s.advisor.chat||=( {messages:[],draft:'',channel:'model',actor:'',cue:'',error:''} );}
   function save(){B().persist();}
+  const session=(s=B().state())=>`${s.id}:${s.advisor?.chatSession||''}`;
   function redraw(){if(!B().ui().public)render();}
   function render(){
     const dock=document.querySelector('#chat-dock');if(!dock||B().ui().public)return;
-    if(gameId!==B().state().id){gameId=B().state().id;++generation;sending=false;polling=false;U().reset();}
+    if(gameId!==session()){gameId=session();++generation;sending=false;polling=false;U().reset();}
     const open=B().ui().chatOpen!==false;
     dock.classList.toggle('collapsed',!open);
     dock.innerHTML=`<div class="chat-dock-heading"><strong>说书人 AI 聊天</strong><span>仅本局 · 仅说书人可见</span><button type="button" data-action="advisor-settings">模型 / TRAE</button>${button('toggle',open?'收起':'展开',`aria-expanded="${open}"`)}</div>${open?view():''}`;
@@ -21,24 +22,24 @@
   }
   function afterRender(){document.querySelector('.chat-history')?.scrollTo(0,1e9);}
   async function send(){
-    const c=state(),s=B().state(),game=s.id,epoch=generation;if(sending||c.waiting)return;
+    const c=state(),s=B().state(),game=session(s),epoch=generation;if(sending||c.waiting)return;
     const question=c.draft.trim();if(!question)throw Error('先输入你想问的问题。');
     const actor=E.player(s,c.actor),context=actor?`\n咨询对象：${s.players.indexOf(actor)+1}号，当前能力角色 ${E.role(s,actor.shownRole||actor.role)?.name}。`:'';
     const channel=c.channel,history=c.messages.slice(-12).map(m=>({role:m.role,content:m.content}));
     sending=true;c.error='';redraw();
     try{
-      const revision=await U().syncChat();if(B().state().id!==game)throw Error('对局已切换。');
+      const revision=await U().syncChat();if(session()!==game)return;
       c.messages.push({role:'user',content:question,phase:E.label(s)});c.messages=c.messages.slice(-60);c.draft='';save();redraw();
       const v=await U().api(channel==='trae'?'chat-requests':'chat',{revision,question:question+context,history});
-      if(B().state().id!==game)return;
+      if(session()!==game)return;
       if(await U().syncChat()!==revision)throw Error('回答期间对局已变化，请重新发送。');
       if(channel==='trae')c.waiting={id:v.request.id,revision,question:question+context};else accept(c,v.reply,s);
       save();
-    }catch(e){if(B().state().id===game){c.error=e.message;c.draft=question;save();}}
+    }catch(e){if(session()===game){c.error=e.message;c.draft=question;save();}}
     finally{if(epoch===generation){sending=false;redraw();}}
   }
   function accept(c,r,s){c.messages.push({role:'assistant',content:r.text,playerInfo:r.playerInfo||'',source:r.source,revision:r.revision,phase:E.label(s)});c.messages=c.messages.slice(-60);delete c.waiting;c.error='';}
-  async function checkCue(){const c=state();if(!c.cue.trim())throw Error('先选用回答中的玩家文案，或在框内填写要展示的信息。');const game=B().state().id,rev=await U().syncChat();if(B().state().id!==game||c.cueRevision&&c.cueRevision!==rev)throw Error('选用文案后对局已变化，请重新咨询并核对信息。');return c;}
+  async function checkCue(){const c=state();if(!c.cue.trim())throw Error('先选用回答中的玩家文案，或在框内填写要展示的信息。');const game=session(),rev=await U().syncChat();if(session()!==game||c.cueRevision&&c.cueRevision!==rev)throw Error('选用文案后对局已变化，请重新咨询并核对信息。');return c;}
   document.addEventListener('input',e=>{if(B().ui().public)return;const c=state();if(e.target.id==='chat-question')c.draft=e.target.value;else if(e.target.id==='chat-cue')c.cue=e.target.value;else return;save();});
   document.addEventListener('change',e=>{if(B().ui().public)return;const c=state();if(e.target.id==='chat-channel')c.channel=e.target.value;else if(e.target.id==='chat-actor')c.actor=e.target.value;else return;save();redraw();});
   document.addEventListener('keydown',e=>{if(e.target.id==='chat-question'&&(e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();document.querySelector('[data-chat=send]')?.click();}});
@@ -66,9 +67,9 @@
   });
   setInterval(async()=>{
     if(polling||!B()||B().ui().public||B().state().draw?.active)return;
-    const c=B().state().advisor?.chat;if(!c?.waiting)return;polling=true;const s=B().state(),id=c.waiting.id,epoch=generation;
-    try{const revision=await U().syncChat();if(B().state().id!==s.id||c.waiting?.id!==id)return;if(revision!==c.waiting.revision)throw Error('等待期间对局已变化，请重新发送问题。');const v=await U().api('chat-requests'),r=v.requests.find(r=>r.id===id);if(!r)throw Error('等待问题已失效（服务可能已重启），请重新发送。');if(c.waiting?.id===id&&B().state().id===s.id&&r.reply){accept(c,r.reply,s);save();redraw();}}
-    catch(e){if(B().state().id===s.id&&c.waiting?.id===id){delete c.waiting;c.error=e.message;save();redraw();}}
+    const c=B().state().advisor?.chat;if(!c?.waiting)return;polling=true;const s=B().state(),game=session(s),id=c.waiting.id,epoch=generation;
+    try{const revision=await U().syncChat();if(session()!==game||c.waiting?.id!==id)return;if(revision!==c.waiting.revision)throw Error('等待期间对局已变化，请重新发送问题。');const v=await U().api('chat-requests'),r=v.requests.find(r=>r.id===id);if(!r)throw Error('等待问题已失效（服务可能已重启），请重新发送。');if(c.waiting?.id===id&&session()===game&&r.reply){accept(c,r.reply,s);save();redraw();}}
+    catch(e){if(session()===game&&c.waiting?.id===id){delete c.waiting;c.error=e.message;save();redraw();}}
     finally{if(epoch===generation)polling=false;}
   },2000);
   window.ClockChat={view,afterRender,render};
