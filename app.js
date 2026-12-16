@@ -74,6 +74,7 @@
         <div class="board-legend"><span><i class="dot"></i>善良角色</span><span><i class="dot red"></i>邪恶角色</span><span><i class="dot gray"></i>死亡仍可参与讨论</span></div>
         <div class="board-bottom"><div class="brief-strip"><strong>${state.block?state.block.tied?`最高 ${state.block.count} 票平票 · 无人待处决`:`待处决：${esc(pname(state.block.id))} · ${state.block.count} 票`:'当前无人待处决'}</strong><span class="muted">${state.phase==='day'?`提名通过门槛：${Math.ceil(live/2)} 票`:'行动结果和特殊情况由说书人裁定'}</span></div>${!ui.public?button('tab-votes','打开投票面板','vote','small'):''}</div>
         ${!ui.public?`<p class="board-note">${isGrid&&state.layout==='circle'?'当前人数或屏幕宽度较小，自动采用不重叠的列表布局。':'笔记与标记不会铺在座位上；选择玩家后在右侧查看完整内容。'}</p>`:''}
+        ${!ui.public?'<div id="chat-dock" class="chat-dock"></div>':''}
       </section>
       ${!ui.public?`<aside class="rightbar"><nav class="tabs" aria-label="魔典面板">${[['night','操作顺序'],['player','玩家'],['votes','投票'],['history','记录']].map(([tab,name])=>button('tab-'+tab,name,'',ui.tab===tab?'active':'',`aria-selected="${ui.tab===tab}"`)).join('')}</nav><div class="panel" id="panel">${panel()}</div></aside>`:''}
       </main>`;

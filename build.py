@@ -14,6 +14,7 @@ html = re.sub(r'<link rel="stylesheet" href="flows\.css(?:\?[^"\s]*)?">', lambda
 html = re.sub(r'<link rel="stylesheet" href="advisor\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'advisor.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="theme\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'theme.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="chat\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'chat.css').read_text() + '</style>', html)
+html = re.sub(r'<link rel="stylesheet" href="chat-dock\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'chat-dock.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="information\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'information.css').read_text() + '</style>', html)
 for name in ['roles.js', 'translations.js', 'source-data.js', 'christmas-data.js', 'psychology-v8-data.js', 'engine.js', 'effects.js', 'flows.js', 'allocation.js', 'christmas.js', 'drawing.js', 'effects-ui.js', 'flows-ui.js', 'christmas-ui.js', 'advisor.js', 'information.js', 'recap.js', 'app.js', 'chat-ui.js', 'advisor-ui.js', 'information-ui.js']:
     code = (HERE / name).read_text().replace('</script', '<\\/script')
@@ -40,7 +41,7 @@ with ZipFile(archive, 'w', ZIP_DEFLATED) as package:
         package.write(HERE / name, 'clocktower/' + name)
     for name in ['preparation-tests.mjs','ability-link-tests.mjs','test_ability_links.py','test_preparations.py','bluffs-tests.mjs','test_bluffs.py','theme.css']:
         package.write(HERE / name, 'clocktower/' + name)
-    for name in ['chat-ui.js','chat.css','chat-tests.mjs','test_chat.py','trae-model.mjs','trae-tests.mjs']:
+    for name in ['chat-ui.js','chat.css','chat-dock.css','chat-tests.mjs','test_chat.py','trae-model.mjs','trae-tests.mjs']:
         package.write(HERE / name, 'clocktower/' + name)
     for name in ['recap.js','recap-draw-tests.mjs','test_recap_drawing.py','test_search.py','test_setup.py','recognition-tests.mjs','test_recognition.py']:
         package.write(HERE / name, 'clocktower/' + name)

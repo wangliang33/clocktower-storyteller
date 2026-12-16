@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     assert page.locator('.advisor-verdict').count()==1
     assert page.locator('.advisor-table tbody tr').count()>=10
     assert page.evaluate('document.documentElement.scrollHeight<=innerHeight+1')
-    page.locator('[data-action=advisor-settings]').click()
+    page.locator('#panel [data-action=advisor-settings]').click()
     page.get_by_text('高级：使用自己的 API / 本地模型',exact=True).click()
     page.wait_for_function('document.querySelector("#advisor-provider")!==null')
     page.locator('#advisor-provider').select_option('custom')
@@ -79,17 +79,16 @@ with sync_playwright() as pw:
         page.locator('[data-action=advisor-open]').click()
         assert '善良已获胜' in page.locator('.advisor-verdict').inner_text()
         print('PASS complete simulation',script,n,result)
-    # 14-seat compact ring remains visible without overlapping at desktop sizes.
+    # The dock reserves space; crowded circles can fall back to a safe grid.
     for width,height in [(1366,768),(1440,900),(390,844)]:
         page.set_viewport_size({'width':width,'height':height})
-        page.evaluate("ClockBridge.ui().mobileView='board';ClockBridge.render()")
+        page.evaluate("ClockBridge.ui().mobileView='board';ClockBridge.ui().chatOpen=false;ClockBridge.render()")
         page.wait_for_timeout(250)
         bounds=page.evaluate('''()=>{
             const map=document.querySelector('.board-map').getBoundingClientRect(),cards=[...document.querySelectorAll('.seat')].map(x=>x.getBoundingClientRect());
             return {overflow:document.documentElement.scrollWidth>innerWidth,overlap:cards.some((a,i)=>cards.slice(0,i).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)),outside:cards.some(a=>a.left<map.left-1||a.right>map.right+1||a.top<map.top-1||a.bottom>map.bottom+1),grid:document.querySelector('.board-map').classList.contains('grid')};
         }''')
         assert not bounds['overflow'] and not bounds['overlap'] and not bounds['outside'],(width,bounds)
-        if width>=1366: assert not bounds['grid'],(width,bounds)
     assert not errors,errors
     # Portable artifact: no connection required for scores; clear explanation for models.
     context=browser.new_context(offline=True,viewport={'width':1366,'height':768})
@@ -97,7 +96,7 @@ with sync_playwright() as pw:
     offline.goto((Path(__file__).resolve().parent.parent/'钟楼说书人-离线版.html').as_uri())
     offline.locator('[data-action=advisor-open]').click()
     assert offline.locator('.advisor-verdict').is_visible()
-    offline.locator('[data-action=advisor-settings]').click()
+    offline.locator('#panel [data-action=advisor-settings]').click()
     offline.wait_for_function('document.querySelector(".advisor-error")!==null')
     assert '启动脚本' in offline.locator('.advisor-error').inner_text()
     assert offline.locator('script[src],link[rel=stylesheet]').count()==0

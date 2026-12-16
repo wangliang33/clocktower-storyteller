@@ -5,11 +5,13 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parent
 seen=[]
+slow_release=threading.Event()
 class Model(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def do_POST(self):
         data=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         seen.append(data)
+        if data['messages'][-1]['content']=='跨局慢回答': slow_release.wait(timeout=15)
         content='连接成功' if len(data['messages'])==1 else json.dumps({'text':'给说书人：第一句真，第二句假。秘密依据只在这里。','playerInfo':'第一条玩家信息。\n第二条玩家信息。'},ensure_ascii=False)
         self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers()
         self.wfile.write(json.dumps({'choices':[{'message':{'content':content}}]},ensure_ascii=False).encode())
@@ -83,17 +85,55 @@ with sync_playwright() as pw:
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(width,phase,'horizontal overflow')
             assert page.evaluate('document.documentElement.scrollHeight<=innerHeight+1'),(width,phase,'page vertical overflow')
             assert page.locator('#chat-question').input_value()=='布局草稿'
+            if width>980:
+                assert page.locator('#panel .chat-room').count()==0
+                assert page.evaluate('''()=>{const dock=document.querySelector('#chat-dock').getBoundingClientRect();return [...document.querySelectorAll('.seat')].every(el=>el.getBoundingClientRect().bottom<=dock.top)}''')
             page.screenshot(path=str(OUT/f'{width}-{phase}.png'))
     page.evaluate('ClockBridge.ui().public=true;ClockBridge.render()')
     assert page.locator('.chat-room').count()==0
     assert page.locator('[data-action=advisor-chat]').count()==0
     assert '秘密依据' not in page.locator('#app').inner_text()
     page.evaluate('ClockBridge.ui().public=false;ClockBridge.render()')
+    page.locator('[data-action=advisor-chat]').first.click()
+    page.locator('#chat-question').fill('上一局等待的问题');page.locator('[data-chat=send]').click()
+    page.wait_for_function('!!ClockBridge.state().advisor.chat.waiting')
+    old_request=page.evaluate('ClockBridge.state().advisor.chat.waiting')
     page.locator('[data-action=new]').click();page.locator('[data-action=new-save]').click()
     page.locator('[data-action=advisor-chat]').first.click()
     assert page.locator('.chat-message').count()==0
     assert page.locator('#chat-question').input_value()==''
     assert page.locator('#chat-cue').input_value()==''
+    page.wait_for_function('''async()=>{const b=await (await fetch('/api/bootstrap')).json();const v=await (await fetch('/api/chat-requests',{headers:{'x-clock-token':b.token}})).json();return v.requests.length===0}''')
+    stale_status=page.evaluate('''async(r)=>{const b=await (await fetch('/api/bootstrap')).json();return (await fetch('/api/chat-reply',{method:'POST',headers:{'x-clock-token':b.token,'Content-Type':'application/json'},body:JSON.stringify({id:r.id,revision:r.revision,text:'旧回答'})})).status}''',old_request)
+    assert stale_status==409
+    page.locator('#chat-channel').select_option('model')
+    page.locator('#chat-question').fill('跨局慢回答');page.locator('[data-chat=send]').click()
+    page.wait_for_function('ClockBridge.state().advisor.chat.messages.some(m=>m.content==="跨局慢回答")')
+    page.locator('[data-action=new]').click();page.locator('[data-action=new-save]').click()
+    page.locator('[data-action=advisor-chat]').first.click()
+    assert page.locator('[data-chat=send]').is_enabled()
+    slow_release.set();page.wait_for_timeout(600)
+    assert page.locator('.chat-message').count()==0
+    assert page.locator('#chat-question').input_value()==''
+    page.locator('#chat-question').fill('新局问题');page.locator('[data-chat=send]').click()
+    page.locator('.chat-message.assistant').wait_for()
+    page.reload();page.locator('[data-action=advisor-chat]').first.click()
+    assert page.locator('.chat-message.user').count()==1
+    layout_checks=0
+    for width in [360,390,420,600,700,768,820,980,981,1100,1280,1366,1440,1920,2560]:
+        page.set_viewport_size({'width':width,'height':900})
+        for count in range(5,31):
+            page.evaluate('''n=>{ClockBridge.ui().mobileView='board';ClockBridge.ui().chatOpen=true;ClockBridge.mutate(s=>{Object.keys(s).forEach(k=>delete s[k]);Object.assign(s,ClockEngine.create(n,'tb'))})}''',count)
+            failure=page.evaluate('''()=>{const map=document.querySelector('.board-map').getBoundingClientRect(),seats=[...document.querySelectorAll('.seat')].map(el=>el.getBoundingClientRect());for(let i=0;i<seats.length;i++){const a=seats[i];if(a.left<map.left-1||a.right>map.right+1||a.top<map.top-1||a.bottom>map.bottom+1)return 'seat outside map';for(let j=0;j<i;j++){const b=seats[j];if(a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1)return 'seat overlap'}}if(innerWidth>980){const dock=document.querySelector('#chat-dock').getBoundingClientRect(),send=document.querySelector('[data-chat=send]').getBoundingClientRect();if(send.bottom>dock.bottom||send.top<dock.top)return 'send button outside dock';if(map.bottom>dock.top)return 'dock overlaps map'}return ''}''')
+            assert not failure,(width,count,failure)
+            layout_checks+=1
+    page.set_viewport_size({'width':1440,'height':900})
+    page.locator('[data-chat=toggle]').click()
+    assert page.locator('#chat-dock').evaluate('el=>el.classList.contains("collapsed")')
+    assert page.locator('.chat-room').count()==0
+    page.locator('[data-action=advisor-chat]').first.click()
+    assert page.locator('#chat-question').is_visible()
+    assert layout_checks==390
     assert not errors,errors
     offline=browser.new_context(offline=True).new_page()
     offline.goto((ROOT.parent/'钟楼说书人-离线版.html').as_uri())
@@ -102,4 +142,4 @@ with sync_playwright() as pw:
     offline.locator('.advisor-error').filter(has_text='启动脚本').wait_for()
     assert offline.locator('script[src],link[rel=stylesheet]').count()==0
     browser.close()
-print('PASS chat browser: model, TRAE, refresh, role cue, stale guard, public privacy, 8 layouts; screenshots',OUT)
+print('PASS chat browser: model, TRAE, refresh, role cue, cross-game stale guards, public privacy, 8 screenshots, 390 seat layouts, collapse; screenshots',OUT)

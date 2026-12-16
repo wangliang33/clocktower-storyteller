@@ -63,7 +63,7 @@ export function startServer({port=Number(process.env.PORT)||8767,open=false,loca
         }
         if(route==='/api/snapshot'&&req.method==='POST'){
           if(!body.gameId||!Array.isArray(body.players)||body.players.length<5||body.players.length>30||!body.assessment)throw Error('本局快照不完整');
-          const revision=digest(body);if(latest?.revision!==revision){advice=null;latest={revision,snapshot:body};save(path.join(localDir,'snapshot.json'),latest);}return send(200,{revision});
+          const revision=digest(body);if(latest?.revision!==revision){if(latest?.snapshot.gameId!==body.gameId)chatRequests.clear();advice=null;latest={revision,snapshot:body};save(path.join(localDir,'snapshot.json'),latest);}return send(200,{revision});
         }
         if(route==='/api/snapshot'&&req.method==='GET')return send(200,latest||{error:'请在网页打开本局'});
         if(route==='/api/advice'&&req.method==='GET')return send(200,{advice});

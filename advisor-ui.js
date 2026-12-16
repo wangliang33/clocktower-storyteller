@@ -15,7 +15,7 @@
   async function syncNow(){
     const s=B().state();if(B().ui().public||s.draw?.active)return;
     const snapshot=A.snapshot(s),str=JSON.stringify(snapshot);if(str===lastSnapshot&&revision)return revision;
-    const seq=++requestSequence;const v=await api('snapshot',snapshot);if(seq!==requestSequence)return revision;revision=v.revision;lastSnapshot=str;modelAdvice=null;return revision;
+    const seq=++requestSequence;const v=await api('snapshot',snapshot);if(seq!==requestSequence||B().state().id!==s.id)return revision;revision=v.revision;lastSnapshot=str;modelAdvice=null;return revision;
   }
   function render(){
     if(!B()||B().ui().public||B().state().draw?.active)return;
@@ -23,6 +23,7 @@
     if(heading&&!document.querySelector('.board-balance')){heading.querySelector('p')?.remove();heading.firstElementChild.insertAdjacentHTML('beforeend',`<div class="board-balance">${balance(B().state().players.some(p=>p.role)?A.assess(B().state()):null,{compact:true})}</div>`);}
     const header=document.querySelector('.header-actions');if(header&&!header.querySelector('[data-action=advisor-open]')){const b=document.createElement('button');b.type='button';b.dataset.action='advisor-open';b.textContent='局势顾问';header.insertBefore(b,header.firstChild);}
     if(header&&!header.querySelector('[data-action=advisor-chat]'))header.insertAdjacentHTML('afterbegin',btn('chat','AI 聊天'));
+    window.ClockChat?.render();
     if(B().ui().tab!=='advisor')return;
     const panel=document.querySelector('#panel');if(!panel)return;
     const openDetails=new Set([...panel.querySelectorAll('details[open]')].map(el=>el.querySelector('summary')?.textContent));
@@ -50,9 +51,9 @@
     error='';
     try{
       if(action==='open'){B().ui().tab='advisor';B().ui().mobileView='panel';mode='assessment';B().render();render();sync().catch(()=>{});return;}
-      if(action==='chat'){B().ui().tab='advisor';B().ui().mobileView='panel';mode='chat';B().render();render();api('config').then(v=>{config=v;render();}).catch(()=>{});return;}
+      if(action==='chat'){B().ui().chatOpen=true;B().ui().mobileView='chat';if(B().ui().tab==='advisor'&&mode==='chat')B().ui().tab='night';B().render();document.querySelector('#chat-question')?.focus();return;}
       if(action==='assessment'){mode='assessment';render();return;}
-      if(action==='settings'){mode='settings';render();config=await api('config');render();return;}
+      if(action==='settings'){mode='settings';B().ui().tab='advisor';B().ui().mobileView='panel';B().render();config=await api('config');render();return;}
       if(action==='enable-trae'){if(pending)return;pending=true;render();config=await api('trae-enable',{});const s=B().state();s.advisor||={};s.advisor.chat||={messages:[],draft:'',actor:'',cue:'',error:''};s.advisor.chat.channel='model';B().persist();B().toast('TRAE 已启用，现在可以直接聊天');return;}
       if(action==='copy'){await copy(JSON.stringify(A.snapshot(B().state()),null,2));return;}
       if(action==='mcp'){await copy(JSON.stringify(await api('mcp-config'),null,2));return;}
@@ -67,6 +68,6 @@
   });
   document.addEventListener('change',event=>{if(event.target.id==='advisor-provider'){config||={profiles:{}};config.provider=event.target.value;render();}});
   document.addEventListener('submit',event=>{if(event.target.id?.startsWith('advisor-'))event.preventDefault();});
-  window.ClockAdvisorUI={render,balance,api,copy,traeSetup,syncChat:sync,sync:()=>sync().catch(()=>{}),reset:()=>{lastSnapshot='';revision='';modelAdvice=null;}};
+  window.ClockAdvisorUI={render,balance,api,copy,traeSetup,syncChat:sync,sync:()=>sync().catch(()=>{}),reset:()=>{++requestSequence;lastSnapshot='';revision='';modelAdvice=null;error='';}};
   B().render();
 })();
