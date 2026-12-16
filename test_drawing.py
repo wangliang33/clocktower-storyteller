@@ -50,7 +50,7 @@ with sync_playwright() as pw:
     print('PASS fixed seat any card, simple newcomer, confirm/reload, no private storyteller DOM during draw')
     page.locator('[data-action=tools]').first.click()
     page.locator('#overlay-root [data-action=catalog-open]').click()
-    assert '1155' in page.locator('.source-stats').inner_text()
+    assert str(page.evaluate('CLOCK_DATA.manifest.archivedScripts')) in page.locator('.source-stats').inner_text()
     page.locator('#catalog-search').fill('奥德赛')
     page.locator('[data-action=catalog-detail]').first.click()
     assert page.locator('.role-grid .role-option').count() >= 123

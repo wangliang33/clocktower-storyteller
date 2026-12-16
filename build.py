@@ -15,9 +15,9 @@ html = re.sub(r'<link rel="stylesheet" href="advisor\.css(?:\?[^"\s]*)?">', lamb
 html = re.sub(r'<link rel="stylesheet" href="theme\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'theme.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="chat\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'chat.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="information\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'information.css').read_text() + '</style>', html)
-for name in ['roles.js', 'translations.js', 'source-data.js', 'christmas-data.js', 'engine.js', 'effects.js', 'flows.js', 'allocation.js', 'christmas.js', 'drawing.js', 'effects-ui.js', 'flows-ui.js', 'christmas-ui.js', 'advisor.js', 'information.js', 'recap.js', 'app.js', 'chat-ui.js', 'advisor-ui.js', 'information-ui.js']:
+for name in ['roles.js', 'translations.js', 'source-data.js', 'christmas-data.js', 'psychology-v8-data.js', 'engine.js', 'effects.js', 'flows.js', 'allocation.js', 'christmas.js', 'drawing.js', 'effects-ui.js', 'flows-ui.js', 'christmas-ui.js', 'advisor.js', 'information.js', 'recap.js', 'app.js', 'chat-ui.js', 'advisor-ui.js', 'information-ui.js']:
     code = (HERE / name).read_text().replace('</script', '<\\/script')
-    if name in ['source-data.js', 'christmas-data.js']:
+    if name in ['source-data.js', 'christmas-data.js', 'psychology-v8-data.js']:
         # JSON may contain complete HTML examples. Escape '<' to avoid HTML
         # tokenizer states and accidental matches while building this document.
         code = code.replace('<', '\\u003c')
@@ -30,6 +30,8 @@ offline = ROOT / '钟楼说书人-离线版.html'
 offline.write_text(html)
 archive = ROOT / 'clocktower-v1.zip'
 with ZipFile(archive, 'w', ZIP_DEFLATED) as package:
+    package.write(HERE / 'psychology-v8-data.js', 'clocktower/psychology-v8-data.js')
+    package.write(ROOT / '心理博弈-v8.0.0.json', '心理博弈-v8.0.0.json')
     for name in ['information.js','information-ui.js','information.css','information-tests.mjs','test_information.py']:
         package.write(HERE / name, 'clocktower/' + name)
     for name in ['christmas-data.js','christmas.js','christmas-ui.js','christmas-tests.mjs','test_christmas.py']:

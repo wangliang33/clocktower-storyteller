@@ -1,6 +1,6 @@
 {
   "name": "clocktower-storyteller",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "private": true,
   "description": "Offline storyteller grimoire with local model and TRAE MCP support",
   "license": "GPL-3.0-only",

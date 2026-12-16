@@ -40,7 +40,7 @@ with sync_playwright() as pw:
     page.locator('[data-action=draw-return-confirm]').click()
     page.locator('.header [data-action=tools]').click()
     page.locator('#overlay-root [data-action=catalog-open]').click()
-    assert '1155' in page.locator('.source-stats').inner_text()
+    assert str(page.evaluate('CLOCK_DATA.manifest.archivedScripts')) in page.locator('.source-stats').inner_text()
     page.locator('.modal-header [data-action=close-modal]').click()
     result = page.evaluate('''() => {
       const out={checked:0,unresolved:[],errors:[],extraItems:0};
@@ -52,7 +52,7 @@ with sync_playwright() as pw:
       }
       return out;
     }''')
-    assert result['checked'] == 1155, result
+    assert result['checked'] == page.evaluate('CLOCK_DATA.manifest.archivedScripts'), result
     assert not result['errors'], result['errors']
     print('PASS every archived script can be browsed:', result['checked'], 'scripts;', len(result['unresolved']), 'source scripts contain unresolved role IDs (explicitly shown, raw data preserved);', result['extraItems'], 'extra rule entries retained')
     page.evaluate('''() => {
