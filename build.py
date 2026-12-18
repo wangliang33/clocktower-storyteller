@@ -33,6 +33,8 @@ archive = ROOT / 'clocktower-v1.zip'
 with ZipFile(archive, 'w', ZIP_DEFLATED) as package:
     package.write(HERE / 'gossip.js', 'clocktower/gossip.js')
     package.write(HERE / 'gossip-tests.mjs', 'clocktower/gossip-tests.mjs')
+    package.write(HERE / 'role-link-tests.mjs', 'clocktower/role-link-tests.mjs')
+    package.write(HERE / 'test_role_links.py', 'clocktower/test_role_links.py')
     package.write(HERE / 'psychology-v8-data.js', 'clocktower/psychology-v8-data.js')
     package.write(ROOT / '心理博弈-v8.0.0.json', '心理博弈-v8.0.0.json')
     for name in ['information.js','information-ui.js','information.css','information-tests.mjs','test_information.py']:

@@ -14,6 +14,7 @@
     const wake=ack(night?'叫醒与技能发动':'核对技能发动',`先核对当前状态与触发条件。${night?'叫醒该玩家，按以下能力处理。':''}\n${r.ability}`);
     const special=root.ClockChristmas?.definition(s,p,k,first);if(special)return special;
     let a=[],known=true;
+    if(k==='flowergirl'){const steps=[wake,information('已按上一白天投票记录自动生成“是 / 否”；醉毒或旧记录缺失会提示复核。'),ack('确认结束行动','保存信息，继续下一项操作。')];return {role:k,roleId:r.id,name:r.name,known:true,first,source:r.ability,steps,legacySteps:steps};}
     if(k==='preacher')a=[targets(1,'选择一名玩家（可选择死亡玩家）。若其真实角色是爪牙，告知他被传教士选中；历次选中的爪牙在你存活且健康时失去能力。'),judge('确认后自动标记爪牙失去能力，暂停该爪牙产生的毒等效果；传教士死亡或醉毒后恢复。',{outcome:'preacher'}),information('仅向被选中的爪牙告知“传教士选中了你，你失去能力”；非爪牙无需告知。')];
     else if(k==='poppygrower')a=[ack('取消恶魔与爪牙互认','罂粟存活且健康时，首夜没有恶魔与爪牙互认环节；恶魔仍获得三个伪装角色。若此前已互认，不能收回已知信息。'),ack('核对死亡触发','健康时死亡，当晚安排邪恶互认；死亡时醉毒不触发。中途醉毒不会立即安排互认。')];
     else if(k==='widow')a=[step('grimoire','展示魔典','先给寡妇查看魔典，看完后再进入选择目标。'),targets(1,'线下寡妇指向谁，就在圆桌点对应座位。',{effect:'widow-poison'}),step('knower','选择善良知情者','让寡妇闭眼，再由说书人选择一名善良玩家，告知寡妇在场。死亡善良玩家也可。寡妇自毒时跳过。'),information('只告知“寡妇在场”，不透露谁是寡妇或谁中毒。')];
@@ -132,6 +133,7 @@
       if(k==='knight'&&!override&&ps.some(x=>E.role(s,x.role)?.team==='demon'))throw Error('骑士信息不能包含恶魔。');
       if(k==='balloonist'&&!override&&!root.ClockChristmas?.oldBalloon(s,c)){const prev=Object.values(s.actionSessions||{}).filter(x=>x.actor===id&&x.done&&x.key!==c.key).at(-1);if(prev?.targets.length&&E.role(s,E.player(s,prev.targets[0])?.role)?.team===E.role(s,ps[0].role)?.team)throw Error('本版本气球驾驶员应与上一夜得到不同角色类型的信息。');}
       if(st.effect&&!failed){F.clear(s,id,st.effect);const effects={'widow-poison':['寡妇 · 中毒','poison','source'],poison:['投毒者 · 中毒','poison','next-night'],'monk-protect':['僧侣 · 恶魔保护','protect','next-day'],'innkeeper-protect':['旅店老板 · 保护','protect','next-day'],sweetheart:['心上人 · 醉酒','drunk','permanent'],puzzlemaster:['解谜大师 · 醉酒','drunk','permanent'],'red-herring':['红鲱鱼','reminder','permanent'],grandchild:['祖母 · 孙辈','reminder','permanent']};const e=effects[st.effect];if(e)c.targets.forEach(x=>token(s,x,e[0],id,e[1],e[2],st.effect));}
+      root.ClockChristmas?.afterTargets(s,p,c,k,failed);
     }
     if(['role','role2'].includes(st.type)){
       const choice=st.type==='role'?c.role1:c.role2,r=E.role(s,choice);
@@ -164,6 +166,7 @@
     if(out==='sweetheart'&&p.alive)throw Error('先标记心上人死亡。');
     root.ClockChristmas?.failedJudge(s,p,c,st,failed);
     if(!out||(failed&&out!=='amnesiac'))return;
+    if(['kill','fanggu','vigormortis','imp','nodashii'].includes(out)&&c.outcome==='死亡'&&E.role(s,c.role)?.team==='demon'&&s.lycanBlockRound===s.round)throw Error('半兽人已经杀死善良玩家，本夜恶魔不能造成死亡。');
     if(root.ClockChristmas?.judge(s,p,c,st,k))return;
     const once=['philosopher','bonecollector'];if(once.includes(out)&&p.used)throw Error('该每局一次能力已经使用。');
     if(['kill','fanggu','vigormortis','imp','nodashii','gambler','grandmother','harlot'].includes(out)&&!['死亡','存活'].includes(c.outcome))throw Error('请选择本次实际死亡或存活结果。');
@@ -191,5 +194,6 @@
     if(c.outcome==='死亡'&&out==='harlot'){if(c.option!=='同意')throw Error('目标不同意时不能据此结算两人死亡。');for(const x of [p,target])if(x?.alive)E.death(s,x.id,c.reason||'流莺能力结算');}
   }
   function validate(s){if(s.actionSessions!==undefined){if(!s.actionSessions||typeof s.actionSessions!=='object'||Array.isArray(s.actionSessions))throw Error('分步行动存档格式不正确。');for(const c of Object.values(s.actionSessions))if(!c||typeof c.key!=='string'||typeof c.actor!=='string'||!Number.isInteger(c.index)||c.index<0||!Array.isArray(c.targets)||!Array.isArray(c.checkpoints)||typeof c.result!=='string')throw Error('分步行动数据不完整。');}}
-  root.ClockFlow={definition,roleKey,get,save,confirm,back,refreshInfo,infoPolicy,nearest,warnings,validate};
+  function pithagNight(s){return s.phase==='night'&&s.history.some(h=>h.phase===E.label(s)&&h.type==='特殊规则'&&h.text.startsWith('麻脸巫婆创造恶魔'));}
+  root.ClockFlow={definition,roleKey,get,save,confirm,back,refreshInfo,infoPolicy,nearest,warnings,validate,pithagNight};
 })(typeof window!=='undefined'?window:globalThis);

@@ -45,6 +45,14 @@
       for(const id of c.targets){const t=E.player(s,id);if(F.abilityRid(s,t)==='goon'&&F.active(s,t)&&t.goonRound!==s.round){t.goonRound=s.round;const mark=F.mark(s,p.id,'莽夫 · 醉酒',t.id,'drunk','permanent','goon');mark.expiry='next-night';if(!(board(s)&&t.initialEvil))t.team=p.team;E.log(s,`${t.name}被首次选择，选择者醉酒；当前阵营${t.team==='evil'?'邪恶':'善良'}`,'特殊规则');}}
     }
   }
+  function afterTargets(s,p,c,k,failed){
+    if(k!=='lycanthrope')return;
+    const t=E.player(s,c.targets[0]);
+    if(failed){c.lycanResolved=true;c.result='半兽人能力无效：目标不会因此死亡，本夜恶魔仍可造成死亡。';return;}
+    if(t.team!=='good'||t.statuses.some(x=>x.slot==='lycan-evil'&&!x.suspended)){c.lycanResolved=true;c.result='目标为邪恶或被当作邪恶：不会死亡，本夜恶魔仍可造成死亡。';return;}
+    if(F.has(t,'protect')||F.active(s,t)&&['mayor','sailor','fool','pacifist'].includes(F.abilityRid(s,t))||s.players.some(x=>F.abilityRid(s,x)==='tealady'&&F.active(s,x))){c.result='目标为善良，但存在保护或免死互动，请在下一步核对实际死亡。';return;}
+    kill(s,p,c,t);if(!t.alive)s.lycanBlockRound=s.round;c.lycanResolved=true;c.result=`${F.names(s,[t.id])}已死亡；本夜恶魔不能造成死亡。`;
+  }
   function refreshInfo(s,c){const k=F.identity(E.role(s,c.role)),p=E.player(s,c.actor);let text;
     if(k==='leviathan')text=`利维坦在场；即将进入第${s.round}个白天。`;
     if(k==='nightwatchman')text=c.option==='不使用'?'本次不使用能力。':c.targets.length?`告知${F.names(s,c.targets)}：${E.playerName(s,p)}是守夜人。`:'';
@@ -70,7 +78,7 @@
     if(out==='christmas-perjury'){const selected=F.identity(r),privateRoles=['widow','nightwatchman','cerenovus'],publicRoles=['fearmonger','leviathan','vizier'];if(c.option==='私下假信息'&&(!t||!privateRoles.includes(selected)))throw Error('私下假信息请选择寡妇、守夜人或洗脑师，并选择受骗玩家；其他角色可选择无事发生。');if(c.option==='私下假信息'&&selected==='cerenovus'&&!E.role(s,c.role2))throw Error('请选择虚假疯狂指令要求的善良角色。');if(c.option==='公开假公告'){if(!publicRoles.includes(selected)||!c.result.trim())throw Error('公开假公告只能模拟恐惧之灵、利维坦或维齐尔的公开信息。');announce(s,c.result);}}
     if(out==='christmas-fearmonger'){if(!t)throw Error('请选择恐惧目标。');if(p.fearTarget!==t.id)announce(s,'恐惧之灵选择了新的玩家。');p.fearTarget=t.id;}
     if(out==='christmas-nightwatchman'||out==='christmas-assassin'){if(c.option==='使用'){if(p.used)throw Error('每局一次能力已经使用。');if(!t||c.targets.length!==1)throw Error('使用能力必须选择一名玩家。');p.used=true;if(out==='christmas-assassin'){if(s.round===1)throw Error('刺客首夜不能使用。');kill(s,p,c,t,true);}}}
-    if(out==='christmas-lycanthrope'){if(!t)throw Error('请选择目标。');if(t.team==='good'&&!t.statuses.some(x=>x.slot==='lycan-evil'&&!x.suspended)){if(c.outcome==='存活')return true;kill(s,p,c,t);if(!t.alive)s.lycanBlockRound=s.round;}}
+    if(out==='christmas-lycanthrope'){if(!t)throw Error('请选择目标。');if(c.lycanResolved)return true;if(t.team==='good'&&!t.statuses.some(x=>x.slot==='lycan-evil'&&!x.suspended)){if(c.outcome==='存活')return true;kill(s,p,c,t);if(!t.alive)s.lycanBlockRound=s.round;}}
     if(out==='christmas-kill'){if(!['死亡','存活'].includes(c.outcome))throw Error('请选择死亡或存活结果。');if(c.outcome==='死亡')kill(s,p,c,t);}
     if(out==='christmas-gossip'){root.ClockGossip?.saveDeclaration(s,c);if(s.phase==='night'&&c.option==='正确'&&!c.gossipBlockedAtDeclaration)kill(s,p,c,t);}
     if(out==='christmas-tinker'&&c.option==='死亡')kill(s,p,c,p);
@@ -111,5 +119,5 @@
   function failedJudge(s,p,c,st,failed){if(failed&&['christmas-assassin','christmas-nightwatchman'].includes(st.outcome)&&c.option==='使用'){if(p.used)throw Error('每局一次能力已经使用。');if(c.targets.length!==1)throw Error('使用能力必须选择一名玩家。');p.used=true;}}
   const baseValidate=E.validate;E.validate=function(input){const s=E.copy(input),h=s.hostageSetup,p=h&&E.player(s,h.target);if(h?.resolved&&h.originalRole&&p&&F.rid(s,p)==='hostage'){p.role=h.originalRole;p.demonRole=h.role;}return baseValidate(s);};
   E.characterType=kind;E.isDemon=demon;
-  root.ClockChristmas={definition,beforeConfirm,refreshInfo,judge:judgeEffect,oldBalloon,tea,kind,demon,board,blocked,failedJudge};
+  root.ClockChristmas={definition,beforeConfirm,afterTargets,refreshInfo,judge:judgeEffect,oldBalloon,tea,kind,demon,board,blocked,failedJudge};
 })(typeof window!=='undefined'?window:globalThis);

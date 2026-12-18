@@ -123,12 +123,13 @@
   function toggleVote(s,id) {
     if(!s.vote)throw Error('没有进行中的提名。');
     const p=player(s,id);if(!p||( !p.alive&&!p.ghost))throw Error('该死亡玩家已用完投票标记。');
-    const i=s.vote.voters.indexOf(id);if(i>=0)s.vote.voters.splice(i,1);else s.vote.voters.push(id);
+    s.vote.voterDemons||={};const i=s.vote.voters.indexOf(id);if(i>=0){s.vote.voters.splice(i,1);delete s.vote.voterDemons[id];}else{s.vote.voters.push(id);s.vote.voterDemons[id]=!!p.demonRole||role(s,p.role)?.team==='demon';}
   }
   function finalize(s) {
     if(!s.vote)throw Error('没有进行中的提名。');
     const v=s.vote;v.count=v.voters.reduce((sum,id)=>sum+Number(v.weights[id]??1),0);
     v.voters.forEach(id=>{const p=player(s,id);if(!p.alive)p.ghost=false;});
+    v.demonVoters=v.voters.filter(id=>v.voterDemons?.[id]??(!!player(s,id)?.demonRole||role(s,player(s,id)?.role)?.team==='demon'));
     s.nominations.push(copy(v));
     if(v.count>=v.threshold){
       if(!s.block||v.count>s.block.count)s.block={id:v.to,from:v.from,count:v.count,tied:false};

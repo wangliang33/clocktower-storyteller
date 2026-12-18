@@ -80,6 +80,7 @@
     s.effectAlerts=alerts;
   }
   const specs={
+    flowergirl:{title:'卖花女孩 · 恶魔是否投票',count:0,other:true,information:true,help:'根据上一白天已记录的全部投票，自动告知是否有恶魔投票；举手但票权为零也计入。'},
     widow:{title:'寡妇 · 毒与知情者',count:1,secondary:'得知寡妇在场的善良玩家',first:true,help:'查看魔典，选择一名玩家中毒；再指定一名善良玩家得知寡妇在场。死亡善良玩家也可；寡妇毒自己时，不给善良玩家知情信息。毒随寡妇能力持续。'},
     poisoner:{title:'投毒者 · 今夜与明日中毒',count:1,help:'选择一名玩家；下次入夜自动清除。'},
     monk:{title:'僧侣 · 恶魔保护',count:1,noSelf:true,other:true,help:'选择自己以外的一名玩家，今晚免受恶魔影响；天亮清除。'},
@@ -146,7 +147,7 @@
     const p=E.player(s,id);if(!p||!impaired(s,p)||!text)return text;
     const type=identity(E.role(s,c.actorRole||p.shownRole||p.role)),ids=c.targets||[],role=E.role(s,c.actorRole?c.role1:c.role1||c.role),role2=E.role(s,c.role2),actual=E.role(s,E.player(s,ids[0])?.role);
     const alternate=(excluded,team)=>E.getRoles(s).filter(r=>['townsfolk','outsider','minion','demon'].includes(r.team)&&(!team||r.team===team)&&!excluded.includes(identity(r))).sort((a,b)=>Number(E.inScript(s,b))-Number(E.inScript(s,a)))[0];
-    if(type==='fortuneteller'&&['是','否'].includes(text))return text==='是'?'否':'是';
+    if(['fortuneteller','flowergirl'].includes(type)&&['是','否'].includes(text))return text==='是'?'否':'是';
     if(['chef','clockmaker','empath'].includes(type)&&/^\d+$/.test(text)){const max=type==='empath'?2:type==='clockmaker'?Math.floor(s.players.length/2):s.players.length;return String(type==='clockmaker'?Number(text)%max+1:(Number(text)+1)%(max+1));}
     if(type==='shugenja')return text==='顺时针'?'逆时针':text==='逆时针'?'顺时针':'';
     if(['washerwoman','librarian','investigator'].includes(type)){
@@ -159,8 +160,16 @@
     return text;
   }
   function displayInfo(s,id,c){return misleadingInfo(s,id,c,correctInfo(s,id,c));}
+  function flowergirl(s){
+    const day=s.phase==='night'?s.round-1:s.round,votes=s.nominations.filter(n=>n.round===day);
+    const legacy=votes.some(n=>!Array.isArray(n.demonVoters)&&n.voters.length);
+    if(legacy)return {day,known:false,result:'',reason:'旧投票记录缺少投票时的恶魔身份，请核对当天投票记录。'};
+    const yes=votes.some(n=>n.demonVoters?.length);
+    return {day,known:true,result:yes?'是':'否',reason:`第${day}天已记录${votes.length}次投票；${yes?'有恶魔举手投票':'没有恶魔举手投票'}。请确保线下投票已全部录入。`};
+  }
   function correctInfo(s,id,c){
     const type=identity(E.role(s,c.actorRole||E.player(s,id)?.shownRole||E.player(s,id)?.role)),ids=c.targets||[],role=E.role(s,c.actorRole?c.role1:c.role1||c.role),role2=E.role(s,c.role2);
+    if(type==='flowergirl')return flowergirl(s).result;
     if(type==='preacher')return ids.length?(active(s,E.player(s,id))&&E.role(s,E.player(s,ids[0])?.role)?.team==='minion'?`告知${names(s,ids)}：传教士选中了你，你失去能力。`:'本次不新增失能效果，无需告知目标。'):'';
     if(['washerwoman','librarian','investigator'].includes(type))return (c.zero||c.mode==='zero')&&type==='librarian'?'没有外来者':ids.length===2&&role?`${names(s,ids)}；其中一人是${role.name}`:'';
     if(['grandmother','ravenkeeper','harlot'].includes(type))return ids.map(x=>`${names(s,[x])} · ${E.role(s,E.player(s,x)?.role)?.name||'未分配角色'}`).join('、');
@@ -298,5 +307,5 @@
     const phase=E.label(s),roleKey=identity(r);
     return !(s.roleActions||[]).some(x=>x.source===p.id&&(identity(E.role(s,x.role))||x.role)===roleKey&&x.phase!==phase)&&!s.nightRecords.some(x=>x.pid===p.id&&identity(E.role(s,x.key?.split(':')[1]))===roleKey&&x.phase!==phase);
   }
-  root.ClockEffects={key,identity,rid,abilityRid,kinds,statusKind,has,impaired,disabled,simulated,active,number,names,spec,specs,suggest,displayInfo,infoWarning,apply,sync,mark,clear,setKnower,recommendations,validate,needsFirst,bluffCandidates,prepareBluffs};
+  root.ClockEffects={key,identity,rid,abilityRid,kinds,statusKind,has,impaired,disabled,simulated,active,number,names,spec,specs,suggest,displayInfo,infoWarning,apply,sync,mark,clear,setKnower,recommendations,validate,needsFirst,bluffCandidates,prepareBluffs,flowergirl};
 })(typeof window!=='undefined'?window:globalThis);
