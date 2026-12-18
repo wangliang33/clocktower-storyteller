@@ -68,6 +68,7 @@
     if(!a.startsWith('flow-')){if(a==='seat'||a==='step'||a.startsWith('tab-')||a==='next'||a==='new-save')manualActor='';return;}
     event.preventDefault();event.stopImmediatePropagation();
     try{
+      if(a==='flow-goon-cue'){const n=B().state().goonNotices?.find(n=>n.id===node.dataset.id);if(!n)throw Error('这条莽夫通知已失效。');const text=root.ClockChristmas.goonText(n);B().mutate(s=>{s.goonNotices.find(x=>x.id===n.id).acknowledged=true;});B().showCue(text);return;}
       if(a==='flow-cannibal-open'){manualActor=node.dataset.id;optOut='';B().ui().step='';B().ui().tab='night';B().mutate(s=>Q.save(s,Q.get(s,node.dataset.id,node.dataset.role)));B().render();return;}
       if(a==='flow-open'){B().closeModal();const item=E.night(B().state()).find(t=>t.pid===node.dataset.id);manualActor=item?'':node.dataset.id;if(item){B().ui().tab='night';B().ui().step=item.key;}optOut='';B().render();return;}
       if(a==='flow-wa'){wa();return;}

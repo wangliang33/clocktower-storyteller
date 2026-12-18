@@ -41,10 +41,21 @@
       if(st.outcome==='christmas-gossip'&&s.phase==='night'&&c.option==='正确'&&!c.gossipBlockedAtDeclaration&&F.active(s,p)&&!F.impaired(s,p)&&(c.targets.length!==1||!E.player(s,c.targets[0])?.alive))throw Error('真声明且能力有效，请选择一名存活玩家，由说书人确认死亡。');
     }
     if(st.type==='targets'&&k==='balloonist'&&oldBalloon(s,c)&&!F.impaired(s,p)&&!c.override){const seen=Object.values(s.actionSessions||{}).filter(x=>x.actor===p.id&&x.done&&x.key!==c.key).map(x=>x.balloonType);if(seen.includes(kind(s,E.player(s,c.targets[0]))))throw Error('本版气球驾驶员不能重复得知同一角色类型。');c.balloonType=kind(s,E.player(s,c.targets[0]));}
-    if(st.type==='targets'&&s.phase==='night'&&c.targets.length&&['snakecharmer','innkeeper','gambler','lycanthrope','assassin','widow','fearmonger','nightwatchman','hostage','kazali'].includes(k)&&!(k==='kazali'&&s.kazaliSetup&&!s.kazaliSetup.resolved)){
-      for(const id of c.targets){const t=E.player(s,id);if(F.abilityRid(s,t)==='goon'&&F.active(s,t)&&t.goonRound!==s.round){t.goonRound=s.round;const mark=F.mark(s,p.id,'莽夫 · 醉酒',t.id,'drunk','permanent','goon');mark.expiry='next-night';if(!(board(s)&&t.initialEvil))t.team=p.team;E.log(s,`${t.name}被首次选择，选择者醉酒；当前阵营${t.team==='evil'?'邪恶':'善良'}`,'特殊规则');}}
+  }
+  function goonChoice(s,p,c,k){
+    const choices=['snakecharmer','innkeeper','gambler','lycanthrope','assassin','widow','fearmonger','nightwatchman','hostage','kazali','poisoner','monk','sailor','fortuneteller','puzzlemaster','dreamer','ravenkeeper','godfather','cerenovus','pithag','preacher','fanggu','vigormortis','imp','nodashii','lunatic','bonecollector','harlot','beggar'];
+    if(s.phase!=='night'||!choices.includes(k)||['assassin','nightwatchman'].includes(k)&&(c.option!=='使用'||p.used)||k==='kazali'&&s.kazaliSetup&&!s.kazaliSetup.resolved)return;
+    for(const id of c.targets){const t=E.player(s,id);if(F.abilityRid(s,t)!=='goon')continue;
+      const from=t.team,triggered=F.active(s,t)&&t.goonRound!==s.round;
+      let reason=t.goonRound===s.round?'本夜已触发首个选择':!F.active(s,t)?'莽夫当前能力无效':'首个夜间玩家选择';
+      if(triggered){t.goonRound=s.round;const mark=F.mark(s,p.id,'莽夫 · 醉酒',t.id,'drunk','permanent','goon');mark.expiry='next-night';if(board(s)&&t.initialEvil)reason='本剧本相克：初始邪恶莽夫不转为善良';else t.team=p.team;}
+      const notice={id:c.key+':'+c.index+':'+id,phase:E.label(s),target:id,from,to:t.team,changed:from!==t.team,triggered,reason,actor:p.id,acknowledged:false};
+      s.goonNotices||=[];s.goonNotices.push(notice);c.goonNotices||=[];c.goonNotices.push(notice.id);
+      E.log(s,`${E.playerName(s,t)}：${goonText(notice)}${triggered?'选择者醉酒至下个黄昏。':''}`,'莽夫阵营',reason);
     }
   }
+  function goonText(n){return n.changed?`你的阵营已变为${n.to==='evil'?'邪恶':'善良'}。`:`你的阵营未改变，仍为${n.to==='evil'?'邪恶':'善良'}。`;}
+  function goonNotice(s){const e=root.ClockBridge.esc;return (s.goonNotices||[]).filter(n=>n.phase===E.label(s)&&!n.acknowledged).map(n=>`<div class="callout" role="status"><strong>莽夫 · 请告知阵营</strong><p>${e(E.playerName(s,E.player(s,n.target)))}：${e(goonText(n))}</p><p>${e(n.reason)}${n.triggered?'；选择者醉酒至下个黄昏。':'；选择者不因此醉酒。'}</p><button type="button" data-action="flow-goon-cue" data-id="${e(n.id)}">告知莽夫</button></div>`).join('');}
   function afterTargets(s,p,c,k,failed){
     if(k!=='lycanthrope')return;
     const t=E.player(s,c.targets[0]);
@@ -119,5 +130,5 @@
   function failedJudge(s,p,c,st,failed){if(failed&&['christmas-assassin','christmas-nightwatchman'].includes(st.outcome)&&c.option==='使用'){if(p.used)throw Error('每局一次能力已经使用。');if(c.targets.length!==1)throw Error('使用能力必须选择一名玩家。');p.used=true;}}
   const baseValidate=E.validate;E.validate=function(input){const s=E.copy(input),h=s.hostageSetup,p=h&&E.player(s,h.target);if(h?.resolved&&h.originalRole&&p&&F.rid(s,p)==='hostage'){p.role=h.originalRole;p.demonRole=h.role;}return baseValidate(s);};
   E.characterType=kind;E.isDemon=demon;
-  root.ClockChristmas={definition,beforeConfirm,afterTargets,refreshInfo,judge:judgeEffect,oldBalloon,tea,kind,demon,board,blocked,failedJudge};
+  root.ClockChristmas={definition,beforeConfirm,goonChoice,goonText,goonNotice,afterTargets,refreshInfo,judge:judgeEffect,oldBalloon,tea,kind,demon,board,blocked,failedJudge};
 })(typeof window!=='undefined'?window:globalThis);

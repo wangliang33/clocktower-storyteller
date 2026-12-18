@@ -122,7 +122,7 @@
     const ps=c.targets.map(x=>E.player(s,x));if(new Set(c.targets).size!==c.targets.length||ps.some(x=>!x))throw Error('请选择有效且不同的座位。');
     root.ClockChristmas?.beforeConfirm(s,p,c,st,k);
     const resolved=c.checkpoints.some(t=>!t.blocked&&['pithag','snakecharmer','fanggu','vigormortis'].includes(plan.steps[t.step]?.outcome));
-    const failed=c.index===plan.steps.length-1?c.checkpoints.some(t=>t.blocked&&plan.steps[t.step]?.type!=='ack'):resolved&&['info','ack'].includes(st.type)?false:blocked(s,p,k),override=c.override||F.impaired(s,p)||F.simulated(s,p);
+    let failed=c.index===plan.steps.length-1?c.checkpoints.some(t=>t.blocked&&plan.steps[t.step]?.type!=='ack'):resolved&&['info','ack'].includes(st.type)?false:blocked(s,p,k);const override=c.override||F.impaired(s,p)||F.simulated(s,p);
     if(st.type==='targets'){
       if(st.effect==='sweetheart'&&p.alive)throw Error('先标记心上人死亡。');
       const count=c.zero&&st.zero?0:st.count;
@@ -132,6 +132,7 @@
       if(k==='noble'&&!override&&ps.filter(x=>x.team==='evil').length!==1)throw Error('贵族三人信息应恰好一名邪恶。');
       if(k==='knight'&&!override&&ps.some(x=>E.role(s,x.role)?.team==='demon'))throw Error('骑士信息不能包含恶魔。');
       if(k==='balloonist'&&!override&&!root.ClockChristmas?.oldBalloon(s,c)){const prev=Object.values(s.actionSessions||{}).filter(x=>x.actor===id&&x.done&&x.key!==c.key).at(-1);if(prev?.targets.length&&E.role(s,E.player(s,prev.targets[0])?.role)?.team===E.role(s,ps[0].role)?.team)throw Error('本版本气球驾驶员应与上一夜得到不同角色类型的信息。');}
+      root.ClockChristmas?.goonChoice(s,p,c,k);failed=blocked(s,p,k);
       if(st.effect&&!failed){F.clear(s,id,st.effect);const effects={'widow-poison':['寡妇 · 中毒','poison','source'],poison:['投毒者 · 中毒','poison','next-night'],'monk-protect':['僧侣 · 恶魔保护','protect','next-day'],'innkeeper-protect':['旅店老板 · 保护','protect','next-day'],sweetheart:['心上人 · 醉酒','drunk','permanent'],puzzlemaster:['解谜大师 · 醉酒','drunk','permanent'],'red-herring':['红鲱鱼','reminder','permanent'],grandchild:['祖母 · 孙辈','reminder','permanent']};const e=effects[st.effect];if(e)c.targets.forEach(x=>token(s,x,e[0],id,e[1],e[2],st.effect));}
       root.ClockChristmas?.afterTargets(s,p,c,k,failed);
     }
