@@ -100,7 +100,7 @@
     const r=E.role(s,c.role1),text=kind==='gossip'?'':F.identity(E.role(s,c.role))==='amnesiac'&&r?`说书人设计：按${r.name}能力操作。${r.ability}`:F.displayInfo(s,c.actor,{...c,actorRole:c.role});
     if(force)c.manualResult=false;
     if(force||!c.manualResult&&(!c.result||c.result===c.autoResult)){if(text){c.result=text;c.autoResult=text;}else if(c.result===c.autoResult){c.result='';c.autoResult='';}}
-    root.ClockChristmas?.refreshInfo(s,c);return c;
+    root.ClockChristmas?.refreshInfo(s,c);if(c.goonResolution)c.result=c.goonResolution;return c;
   }
   function infoPolicy(s,c){const p=E.player(s,c.actor),kind=F.identity(E.role(s,c.role)),reasons=[];if(F.disabled(s,p))reasons.push('失去能力：仅模拟操作，不产生实际效果');if(F.impaired(s,p))reasons.push('中毒 / 醉酒：可计算的信息默认给错，可手动改为正确；特殊认定需核对');if(F.simulated(s,p)||['lunatic','drunk'].includes(F.rid(s,p)))reasons.push('认知覆盖：只展示玩家认知中的信息，不透露真实身份；未获得的认知角色能力只模拟');if(c.override)reasons.push('已启用特殊规则裁定，请核对实际展示内容');if(kind==='savant')reasons.push('博学者的一真一假两条信息需要说书人编写');if(!c.result.trim())reasons.push('现有选择不足以计算具体信息，请按角色规则补充');return {review:reasons.length>0,reasons};}
   function beforeStep(s,c){const state=E.copy(s);delete state.actionSessions;delete state.activeAction;const draft=E.copy(c);delete draft.checkpoints;return {state,draft,sessionKeys:Object.keys(s.actionSessions||{})};}
@@ -158,7 +158,7 @@
     refreshInfo(s,c);
     c.checkpoints.push({step:c.index,title:st.title,targets:[...c.targets],secondary:c.secondary,result:c.result,at:new Date().toISOString(),blocked:failed,before});
     E.log(s,`${p.name} · ${plan.name}：${st.title}${failed?'（能力失效，仅模拟）':''}`,'分步行动',F.names(s,c.targets)+(c.secondary?'；联动：'+F.names(s,[c.secondary]):'')+'\n'+(c.result||c.reason||''));
-    c.index++;if(c.repeat){c.index=1;c.targets=[];c.role1='';c.repeat=false;}if(k==='widow'&&st.type==='targets'&&c.targets.includes(id)){F.clear(s,id,'widow-knower');c.secondary='';c.result='寡妇选择自己中毒，不给善良玩家知情信息。';c.index=plan.steps.length-1;}c.done=c.index>=plan.steps.length;
+    c.index++;if(c.skipGoonAction&&st.type==='targets')c.index=plan.steps.length-1;if(c.repeat){c.index=1;c.targets=[];c.role1='';c.repeat=false;}if(k==='widow'&&st.type==='targets'&&c.targets.includes(id)){F.clear(s,id,'widow-knower');c.secondary='';c.result='寡妇选择自己中毒，不给善良玩家知情信息。';c.index=plan.steps.length-1;}c.done=c.index>=plan.steps.length;
     if(c.done){const item=E.night(s).find(x=>x.pid===id&&F.key(x.role)===F.key(c.role));if(item&&!s.completed.includes(item.key))E.complete(s,item.key,c.targets,c.result+(failed?'（能力失效，仅模拟）':''));else if(s.phase==='night'){const oldKey=id+':'+c.role;if(!s.completed.includes(oldKey)){s.completed.push(oldKey);s.nightRecords.push({phase:E.label(s),key:oldKey,pid:id,targets:c.targets,result:c.result,skipped:false});}}s.roleActions||=[];s.roleActions.push({source:id,role:k,kind:'flow',phase:E.label(s),targets:c.targets,result:c.result,blocked:failed});}
     save(s,c);F.sync(s);compactBefore(before,s);return c;
   }

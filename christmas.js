@@ -56,14 +56,16 @@
     }
   }
   function goonText(n){return n.changed?`你的阵营已变为${n.to==='evil'?'邪恶':'善良'}。`:`你的阵营未改变，仍为${n.to==='evil'?'邪恶':'善良'}。`;}
-  function goonNotice(s){const e=root.ClockBridge.esc;return (s.goonNotices||[]).filter(n=>n.phase===E.label(s)&&!n.acknowledged).map(n=>`<div class="callout" role="status"><strong>莽夫 · 请告知阵营</strong><p>${e(E.playerName(s,E.player(s,n.target)))}：${e(goonText(n))}</p><p>${e(n.reason)}${n.triggered?'；选择者醉酒至下个黄昏。':'；选择者不因此醉酒。'}</p><button type="button" data-action="flow-goon-cue" data-id="${e(n.id)}">告知莽夫</button></div>`).join('');}
+  function goonNotice(s){const e=root.ClockBridge.esc;return (s.goonNotices||[]).filter(n=>n.phase===E.label(s)&&!n.acknowledged).map(n=>`<div class="callout" role="status"><strong>莽夫 · ${n.to==='evil'?'红方（邪恶）':'蓝方（善良）'} · 请告知阵营</strong><p>${e(E.playerName(s,E.player(s,n.target)))}：${e(goonText(n))}</p><p>${e(n.reason)}${n.triggered?'；选择者醉酒至下个黄昏。':'；选择者不因此醉酒。'}</p><button type="button" data-action="flow-goon-cue" data-id="${e(n.id)}">告知莽夫</button></div>`).join('');}
   function afterTargets(s,p,c,k,failed){
-    if(k!=='lycanthrope')return;
     const t=E.player(s,c.targets[0]);
-    if(failed){c.lycanResolved=true;c.result='半兽人能力无效：目标不会因此死亡，本夜恶魔仍可造成死亡。';return;}
-    if(t.team!=='good'||t.statuses.some(x=>x.slot==='lycan-evil'&&!x.suspended)){c.lycanResolved=true;c.result='目标为邪恶或被当作邪恶：不会死亡，本夜恶魔仍可造成死亡。';return;}
+    const goon=t&&F.abilityRid(s,t)==='goon',notice=(s.goonNotices||[]).findLast(n=>c.goonNotices?.includes(n.id)&&n.target===t?.id),alignment=goon?`${F.names(s,[t.id])} · 莽夫：${t.team==='evil'?'红方（邪恶）':'蓝方（善良）'}。`:'',cause=notice?.triggered?'莽夫触发，选择者立即醉酒。':'选择者醉酒、中毒或能力无效。';
+    if(k==='pithag'&&goon&&failed){c.goonResolution=alignment+cause+'本次无事发生：莽夫角色不变，不创造恶魔，也不会因此产生死亡。';c.result=c.goonResolution;c.manualResult=true;c.skipGoonAction=true;return;}
+    if(k!=='lycanthrope')return;
+    if(failed){c.lycanResolved=true;c.result=alignment+(goon?cause:'半兽人能力无效。')+'本次无人因半兽人能力死亡，半兽人自己也不因此死亡；本夜恶魔仍可造成死亡。';if(goon)c.goonResolution=c.result;return;}
+    if(t.team!=='good'||t.statuses.some(x=>x.slot==='lycan-evil'&&!x.suspended)){c.lycanResolved=true;c.result=alignment+'目标为邪恶或被当作邪恶：目标与半兽人均不会因此死亡，本夜恶魔仍可造成死亡。';if(goon)c.goonResolution=c.result;return;}
     if(F.has(t,'protect')||F.active(s,t)&&['mayor','sailor','fool','pacifist'].includes(F.abilityRid(s,t))||s.players.some(x=>F.abilityRid(s,x)==='tealady'&&F.active(s,x))){c.result='目标为善良，但存在保护或免死互动，请在下一步核对实际死亡。';return;}
-    kill(s,p,c,t);if(!t.alive)s.lycanBlockRound=s.round;c.lycanResolved=true;c.result=`${F.names(s,[t.id])}已死亡；本夜恶魔不能造成死亡。`;
+    kill(s,p,c,t);if(!t.alive)s.lycanBlockRound=s.round;c.lycanResolved=true;c.result=alignment+`${F.names(s,[t.id])}已死亡；半兽人存活，本夜恶魔不能造成死亡。`;if(goon)c.goonResolution=c.result;
   }
   function refreshInfo(s,c){const k=F.identity(E.role(s,c.role)),p=E.player(s,c.actor);let text;
     if(k==='leviathan')text=`利维坦在场；即将进入第${s.round}个白天。`;
