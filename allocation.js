@@ -121,7 +121,7 @@
     if(!d?.prepared||!p)throw Error('请先准备角色袋并选择座位。');
     if(d.revealed.includes(pid))throw Error('这个座位已确认抽牌。');
     if(!availableCards(s).includes(card))throw Error('这张牌已经被抽走，请选择剩余的牌。');
-    if(d.pending)throw Error('请先确认当前牌，或点击重新选牌。');
+    if(d.pending)throw Error('角色已锁定，请先确认当前牌，不可重新选择。');
     const others=s.players.filter(x=>x.id!==pid&&!d.revealed.includes(x.id));
     const pool=d.bag.filter(id=>!d.revealed.some(pid=>d.assignments[pid]===id));
     const reserved=others.map(x=>d.fixed[x.id]).filter(Boolean);
