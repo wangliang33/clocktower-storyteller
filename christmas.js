@@ -20,7 +20,7 @@
     else if(k==='fearmonger')a=[pick('选择恐惧目标。'),judge('christmas-fearmonger','首次或更换目标时向全体公告，不公开目标。'),info('公告：恐惧之灵选择了新的玩家。')];
     else if(k==='nightwatchman')a=[step('option','是否使用能力','每局一次。',{options:['使用','不使用']}),pick('使用时选择一名玩家；不用时可留空。',{count:null}),judge('christmas-nightwatchman','让守夜人闭眼后，通知目标谁是守夜人。'),info('由所选座位自动生成信息。')];
     else if(k==='leviathan')a=[judge('christmas-leviathan','向全体公告利维坦在场及当前天数；没有夜间杀人选择。'),info('公告会自动生成；第五天结束及善良被处决数量另行判胜。')];
-    else if(k==='gossip')a=[step('ability','记录白天声明','写入当天公开声明。'),step('option','声明是否正确','由说书人判断。',{options:['正确','错误','未声明']}),pick('声明正确时由说书人指定死亡者（不会触发莽夫）。',{count:null}),judge('christmas-gossip','只有健康造谣者正确声明才造成死亡。')];
+    else if(k==='gossip')a=[step('ability','说书人填写公开声明','记录白天公开陈述的原话，由 AI 核对声明当时真假；无法判断时必须说书人复核。'),step('option','核对 AI 判断与说书人裁定','真声明在当晚由说书人选择死亡者；AI 无法判断时显示红色复核提醒。',{options:['正确','错误','无法判断','未声明']}),pick('白天只记录，无需选人；当晚声明为真且能力有效时，选择一名存活玩家作为死亡者（不会触发莽夫）。',{count:null}),judge('christmas-gossip','白天保存声明，不立即杀人；当晚核对能力有效、保护和特殊互动后，由说书人确认死亡。')];
     else if(k==='tinker')a=[step('option','是否死亡','由说书人决定。',{options:['死亡','存活']}),judge('christmas-tinker','核对能力有效与免死；白天也可从玩家面板处理。')];
     else if(k==='occultist')a=[info('私下记录正确信息；若本局因其能力减少外来者，则必须给错。卡扎力选择后的外来者数少于基础配置时也算减少。')];
     else if(k==='goon')a=[step('ack','核对首个夜间玩家选择','第一位用自身能力选择莽夫的玩家立即醉酒至下个黄昏，莽夫转为其阵营。说书人的选择不触发；卡扎力选爪牙依照相克。')];
@@ -33,6 +33,13 @@
   function announce(s,text){s.christmasAnnouncements||=[];s.christmasAnnouncements.push({phase:E.label(s),text});E.log(s,text,'公开公告');}
   const oldBalloon=(s,c)=>/直到/.test(E.role(s,c.role)?.ability||'');
   function beforeConfirm(s,p,c,st,k){
+    if(k==='gossip'){
+      const G=root.ClockGossip;
+      if(st.type==='ability'&&c.result.trim()){c.manualResult=true;if(G){c.gossipSnapshot||={...root.ClockAdvisor?.snapshot(s),declaredDay:G.day(s),recordedPhase:s.phase};G.saveDeclaration(s,c);}}
+      if((st.type==='option'||st.outcome==='christmas-gossip')&&G){const verdict=G.state(s,c).verdict,expected=verdict==='true'?'正确':verdict==='false'?'错误':'无法判断';if(c.option!==expected&&c.option!=='未声明'&&(!c.override||!c.reason.trim()))throw Error('AI 判断未确认或与手动裁定不同，请勾选已核对并填写说书人依据。');}
+      if(st.outcome==='christmas-gossip'&&c.option==='无法判断'&&(!c.override||!c.reason.trim()))throw Error('AI 无法判断，不能直接结束结算；请复核声明并填写裁定依据。');
+      if(st.outcome==='christmas-gossip'&&s.phase==='night'&&c.option==='正确'&&!c.gossipBlockedAtDeclaration&&F.active(s,p)&&!F.impaired(s,p)&&(c.targets.length!==1||!E.player(s,c.targets[0])?.alive))throw Error('真声明且能力有效，请选择一名存活玩家，由说书人确认死亡。');
+    }
     if(st.type==='targets'&&k==='balloonist'&&oldBalloon(s,c)&&!F.impaired(s,p)&&!c.override){const seen=Object.values(s.actionSessions||{}).filter(x=>x.actor===p.id&&x.done&&x.key!==c.key).map(x=>x.balloonType);if(seen.includes(kind(s,E.player(s,c.targets[0]))))throw Error('本版气球驾驶员不能重复得知同一角色类型。');c.balloonType=kind(s,E.player(s,c.targets[0]));}
     if(st.type==='targets'&&s.phase==='night'&&c.targets.length&&['snakecharmer','innkeeper','gambler','lycanthrope','assassin','widow','fearmonger','nightwatchman','hostage','kazali'].includes(k)&&!(k==='kazali'&&s.kazaliSetup&&!s.kazaliSetup.resolved)){
       for(const id of c.targets){const t=E.player(s,id);if(F.abilityRid(s,t)==='goon'&&F.active(s,t)&&t.goonRound!==s.round){t.goonRound=s.round;const mark=F.mark(s,p.id,'莽夫 · 醉酒',t.id,'drunk','permanent','goon');mark.expiry='next-night';if(!(board(s)&&t.initialEvil))t.team=p.team;E.log(s,`${t.name}被首次选择，选择者醉酒；当前阵营${t.team==='evil'?'邪恶':'善良'}`,'特殊规则');}}
@@ -65,7 +72,7 @@
     if(out==='christmas-nightwatchman'||out==='christmas-assassin'){if(c.option==='使用'){if(p.used)throw Error('每局一次能力已经使用。');if(!t||c.targets.length!==1)throw Error('使用能力必须选择一名玩家。');p.used=true;if(out==='christmas-assassin'){if(s.round===1)throw Error('刺客首夜不能使用。');kill(s,p,c,t,true);}}}
     if(out==='christmas-lycanthrope'){if(!t)throw Error('请选择目标。');if(t.team==='good'&&!t.statuses.some(x=>x.slot==='lycan-evil'&&!x.suspended)){if(c.outcome==='存活')return true;kill(s,p,c,t);if(!t.alive)s.lycanBlockRound=s.round;}}
     if(out==='christmas-kill'){if(!['死亡','存活'].includes(c.outcome))throw Error('请选择死亡或存活结果。');if(c.outcome==='死亡')kill(s,p,c,t);}
-    if(out==='christmas-gossip'&&c.option==='正确')kill(s,p,c,t);
+    if(out==='christmas-gossip'){root.ClockGossip?.saveDeclaration(s,c);if(s.phase==='night'&&c.option==='正确'&&!c.gossipBlockedAtDeclaration)kill(s,p,c,t);}
     if(out==='christmas-tinker'&&c.option==='死亡')kill(s,p,c,p);
     if(out==='christmas-leviathan')announce(s,`利维坦在场；即将进入第${s.round}个白天。`);
     return true;

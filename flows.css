@@ -3,6 +3,7 @@
 .flow-state-warning{color:#a4262c;font-size:13px;line-height:1.75;margin:14px 0;padding:12px;background:#fff1ed;border:1px solid #e7c4bf;border-radius:8px}.flow-state-warning p{margin:6px 0 0}.flow-state-warning strong{color:inherit}
 .flow-info-warning{color:#a4262c;background:#fff1ed;border:1px solid #e7c4bf;border-radius:8px;padding:10px;font-size:12px;line-height:1.65;margin:12px 0}.flow-info-warning p{margin:6px 0 0}.flow-info-review,.flow-info-review textarea{color:#a4262c}.flow-info-review textarea{border-color:#a4262c;background:#fff8f4}
 .seat.acquired-ability .seat-role{white-space:normal;overflow:visible;font-size:11px;line-height:1.15;max-height:28px;overflow-wrap:anywhere}
+.gossip-review{padding:12px 14px;margin:12px 0;border:1px solid var(--line);border-radius:10px;color:var(--ink);background:var(--surface);font-size:13px;line-height:1.7}.gossip-review p{margin:6px 0;white-space:pre-wrap}.gossip-review.gossip-unknown{background:#fff0ed;border-color:#bb5145;color:#8b3029}:root[data-theme="night"] .gossip-review.gossip-unknown{background:#40272b;border-color:#d78074;color:#ffd2c9}
 .seat.acquired-ability .token{width:27px;height:27px}
 .flow-ability-summary{padding:12px 0;border-bottom:1px solid var(--line);font-size:12px;line-height:1.7}
 .flow-ability-summary p{margin:6px 0}

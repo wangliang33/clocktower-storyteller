@@ -16,7 +16,7 @@ html = re.sub(r'<link rel="stylesheet" href="theme\.css(?:\?[^"\s]*)?">', lambda
 html = re.sub(r'<link rel="stylesheet" href="chat\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'chat.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="chat-dock\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'chat-dock.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="information\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'information.css').read_text() + '</style>', html)
-for name in ['roles.js', 'translations.js', 'source-data.js', 'christmas-data.js', 'psychology-v8-data.js', 'engine.js', 'effects.js', 'flows.js', 'allocation.js', 'christmas.js', 'drawing.js', 'effects-ui.js', 'flows-ui.js', 'christmas-ui.js', 'advisor.js', 'information.js', 'recap.js', 'app.js', 'chat-ui.js', 'advisor-ui.js', 'information-ui.js']:
+for name in ['roles.js', 'translations.js', 'source-data.js', 'christmas-data.js', 'psychology-v8-data.js', 'engine.js', 'effects.js', 'gossip.js', 'flows.js', 'allocation.js', 'christmas.js', 'drawing.js', 'effects-ui.js', 'flows-ui.js', 'christmas-ui.js', 'advisor.js', 'information.js', 'recap.js', 'app.js', 'chat-ui.js', 'advisor-ui.js', 'information-ui.js']:
     code = (HERE / name).read_text().replace('</script', '<\\/script')
     if name in ['source-data.js', 'christmas-data.js', 'psychology-v8-data.js']:
         # JSON may contain complete HTML examples. Escape '<' to avoid HTML
@@ -31,6 +31,8 @@ offline = ROOT / '钟楼说书人-离线版.html'
 offline.write_text(html)
 archive = ROOT / 'clocktower-v1.zip'
 with ZipFile(archive, 'w', ZIP_DEFLATED) as package:
+    package.write(HERE / 'gossip.js', 'clocktower/gossip.js')
+    package.write(HERE / 'gossip-tests.mjs', 'clocktower/gossip-tests.mjs')
     package.write(HERE / 'psychology-v8-data.js', 'clocktower/psychology-v8-data.js')
     package.write(ROOT / '心理博弈-v8.0.0.json', '心理博弈-v8.0.0.json')
     for name in ['information.js','information-ui.js','information.css','information-tests.mjs','test_information.py']:

@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import {findTraeCLI,traeModel} from './trae-model.mjs';
+import './gossip.js';
 
 export const ROOT=path.dirname(fileURLToPath(import.meta.url));
 export const PRESETS={doubao:{label:'豆包 · 火山方舟',endpoint:'https://ark.cn-beijing.volces.com/api/v3',model:''},deepseek:{label:'DeepSeek',endpoint:'https://api.deepseek.com',model:'deepseek-flash'},openai:{label:'GPT · OpenAI',endpoint:'https://api.openai.com/v1',model:''},custom:{label:'兼容接口 / 本地模型',endpoint:'http://127.0.0.1:11434/v1',model:''}};
@@ -71,6 +72,16 @@ export function startServer({port=Number(process.env.PORT)||8767,open=false,loca
           if(!latest||body.revision!==latest.revision)return send(409,{error:'对局已变化，请重新读取本局再给建议'});
           if(typeof body.text!=='string'||!body.text.trim()||body.text.length>24000)throw Error('建议需为 1–24000 字符文本');
           advice={text:body.text,source:'TRAE / MCP',revision:latest.revision,at:new Date().toISOString()};return send(200,{advice});
+        }
+        if(route==='/api/gossip'&&req.method==='POST'){
+          if(!latest||body.revision!==latest.revision)return send(409,{error:'对局已变化，请重新判断声明'});
+          if(typeof body.statement!=='string'||!body.statement.trim()||body.statement.length>2000||!Number.isInteger(body.day)||body.day<1||body.day>latest.snapshot.round||!latest.snapshot.players.some(p=>p.id===body.actor))throw Error('声明、日期或造谣者座位不正确');
+          const recorded=body.declarationSnapshot;
+          if(recorded&&(recorded.gameId!==latest.snapshot.gameId||recorded.declaredDay!==body.day||!Array.isArray(recorded.players)))throw Error('声明时刻的快照不正确');
+          const declaration=recorded||latest.snapshot;
+          if(declaration.phase!=='day'||declaration.round!==body.day)return send(200,{review:{verdict:'unknown',reason:'未保存声明当天的白天事实快照，当前状态不能证明过去的陈述。请说书人核对声明时刻的角色、状态与事件。',evidence:[]}});
+          if(busy)return send(429,{error:'已有模型请求进行中，请稍后'});
+          busy=true;try{const revision=latest.revision,snapshot=recorded||latest.snapshot,G=globalThis.ClockGossip;const result=await model([{role:'system',content:G.SYSTEM},{role:'user',content:JSON.stringify({statement:body.statement,day:body.day,actor:body.actor,recordedPhase:recorded?.recordedPhase||latest.snapshot.phase,recordedRound:snapshot.round,warning:snapshot.phase==='night'?'快照采于夜间，不代表之前白天的全部状态；无法还原声明时刻则 unknown。':'按声明时刻的事实判断。',facts:G.facts(snapshot),roleRules:snapshot.roleRules})}]);if(latest?.revision!==revision)return send(409,{error:'判断期间对局已变化，请重新判断'});return send(200,{review:{...G.normalize(result.text,snapshot),source:result.provider,revision}});}finally{busy=false;}
         }
         if((route==='/api/chat'||route==='/api/chat-requests')&&req.method==='POST'){
           if(!latest||body.revision!==latest.revision)return send(409,{error:'对局已变化，请重新发送问题'});

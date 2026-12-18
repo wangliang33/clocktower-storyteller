@@ -73,7 +73,9 @@
     const prefix=`${s.id}:${E.label(s)}:${id}:`,active=Object.values(s.actionSessions).find(c=>c.key.startsWith(prefix)&&!c.done&&(!roleOverride||c.role===roleOverride)),key=sessionKey(s,roleOverride?{...p,role:roleOverride,shownRole:''}:p),stored=active||s.actionSessions[key];
     if(stored){const c=E.copy(stored);if(c.stepVersion!==2){const plan=definition(s,{...p,role:c.role,shownRole:''});c.index=plan.legacySteps.slice(0,c.index).filter(t=>!(t.type==='ack'&&t.title.includes('闭眼'))).length;c.index=Math.min(c.index,plan.steps.length);c.stepVersion=2;}return refreshInfo(s,c);}
     const saved=s.preparations?.[id],seed=saved?.roleId===p.role&&(!saved.abilityRole||saved.abilityRole===(p.shownRole||p.role))&&(!saved.aiCue||saved.phase===E.label(s))&&!saved.done?saved:null;
-    return refreshInfo(s,{key,actor:id,role:roleOverride||p.shownRole||p.role,index:0,targets:seed?.targets||[],secondary:seed?.secondary||'',role1:seed?.role||'',role2:'',result:seed?.result||'',autoResult:seed?.auto?seed.result:'',zero:seed?.mode==='zero',option:'',reason:'',override:seed?.override||false,checkpoints:[],done:false,stepVersion:2});
+    const c={key,actor:id,role:roleOverride||p.shownRole||p.role,index:0,targets:seed?.targets||[],secondary:seed?.secondary||'',role1:seed?.role||'',role2:'',result:seed?.result||'',autoResult:seed?.auto?seed.result:'',zero:seed?.mode==='zero',option:'',reason:'',override:seed?.override||false,checkpoints:[],done:false,stepVersion:2};
+    if(roleKey(s,{...p,role:c.role,shownRole:''})==='gossip')root.ClockGossip?.seed(s,c);
+    return refreshInfo(s,c);
   }
   function warnings(s,p){const out=[];if(!p)return out;const statuses=p.statuses.filter(t=>!t.suspended);for(const kind of ['poison','drunk','disabled']){const found=statuses.filter(t=>F.statusKind(t)===kind);if(found.length)out.push(`${F.kinds[kind]}：${found.map(t=>t.text+(t.source&&E.player(s,t.source)?`（${F.names(s,[t.source])}）`:'')).join('；')}`);}if(E.role(s,p.role)?.name==='酒鬼'&&!out.some(x=>x.startsWith('醉酒')))out.push('醉酒：实际身份为酒鬼，认知角色的能力不会生效。');if(!p.alive)out.push(p.retained?'已死亡，但当前保留能力。':'已死亡，先核对本次死亡触发条件。');if(p.used)out.push('每局一次能力已使用，先核对能否再次发动。');if(s.history.some(h=>h.phase===E.label(s)&&h.type==='特殊规则'&&h.text.startsWith('麻脸巫婆创造恶魔')))out.push('麻脸巫婆本夜创造了恶魔：本夜死亡由说书人决定，请记录实际结果与裁定依据。');return out;}
   function nearest(s,id){const at=s.players.findIndex(p=>p.id===id),out=[];for(const dir of [-1,1])for(let n=1;n<s.players.length;n++){const p=s.players[(at+dir*n+s.players.length)%s.players.length];if(E.role(s,p.role)?.team==='townsfolk'){if(!out.includes(p.id))out.push(p.id);break;}}return out;}
@@ -94,7 +96,7 @@
       if(!c.manualReason&&(!c.reason||c.reason===c.autoReason)){c.reason=c.judgement.reason;c.autoReason=c.reason;}
     }
     if(kind==='dreamer'&&actor&&!F.impaired(s,actor)&&!['lunatic','drunk'].includes(F.rid(s,actor))&&!c.override&&actual){if(['townsfolk','outsider'].includes(actual.team))c.role1=actual.id;else if(['minion','demon'].includes(actual.team))c.role2=actual.id;}
-    const r=E.role(s,c.role1),text=F.identity(E.role(s,c.role))==='amnesiac'&&r?`说书人设计：按${r.name}能力操作。${r.ability}`:F.displayInfo(s,c.actor,{...c,actorRole:c.role});
+    const r=E.role(s,c.role1),text=kind==='gossip'?'':F.identity(E.role(s,c.role))==='amnesiac'&&r?`说书人设计：按${r.name}能力操作。${r.ability}`:F.displayInfo(s,c.actor,{...c,actorRole:c.role});
     if(force)c.manualResult=false;
     if(force||!c.manualResult&&(!c.result||c.result===c.autoResult)){if(text){c.result=text;c.autoResult=text;}else if(c.result===c.autoResult){c.result='';c.autoResult='';}}
     root.ClockChristmas?.refreshInfo(s,c);return c;
