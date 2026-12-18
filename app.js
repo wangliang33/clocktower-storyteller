@@ -8,16 +8,16 @@
   const teams={townsfolk:'镇民',outsider:'外来者',minion:'爪牙',demon:'恶魔',traveler:'旅行者',fabled:'传奇'};
   const storageKey='clocktower-storyteller-v1';
   let recapBusy=null;
-  let state,loadError='',saveError='',undo=[],redo=[],timer={remaining:180,running:false,end:0},toastTimer;
-  const ui={tab:'night',selected:'p1',step:'',targets:[],result:'',public:false,filter:'全部',modal:null,picker:'',search:'',roleTeam:'all',roleScope:'script',cue:'',importMode:'save'};
+  let state,hasSaved=false,loadError='',saveError='',undo=[],redo=[],timer={remaining:180,running:false,end:0},toastTimer;
+  const ui={home:true,tab:'night',selected:'p1',step:'',targets:[],result:'',public:false,filter:'全部',modal:null,picker:'',search:'',roleTeam:'all',roleScope:'script',cue:'',importMode:'save'};
   function waGame(n=10,names=[]){const s=E.create(n,'custom',names);s.customRoles=window.ClockDraw.scriptRoles(window.CLOCK_DATA.scripts['local-0f8099b3336cb489'],s);s.scriptTitle='瓦釜雷鸣';s.title='瓦釜雷鸣的故事';return s;}
   function demo(){const s=waGame(10,['阿舟','小林','橙子','阿白','小满','南风','七七','木木','阿远','小鱼']);s.demo=true;['调查员','厨师','祖母','气球驾驶员','筑梦师','舞蛇人','占卜师','陌客','寡妇','方古'].forEach((name,i)=>E.assign(s,s.players[i].id,s.customRoles.find(r=>r.name===name).id,'演示布置'));s.phase='night';s.round=1;s.bluffs=['赌徒','哲学家','守鸦人'].map(name=>s.customRoles.find(r=>r.name===name).id);E.log(s,'瓦釜雷鸣演示对局已就绪','流程','点击操作顺序中的角色，完成选择、技能和结果记录。');return s;}
-  try{const saved=localStorage.getItem(storageKey);state=saved?E.validate(JSON.parse(saved)):demo();if(state.demo&&state.scriptTitle!=='瓦釜雷鸣')state=demo();}catch(err){state=demo();loadError='未能读取本地存档，已打开演示对局。请检查浏览器存储权限，或导入备份。';}
+  try{const saved=localStorage.getItem(storageKey);state=saved?E.validate(JSON.parse(saved)):waGame();hasSaved=!!saved;}catch(err){state=waGame();loadError='未能读取本地存档。请导入备份，或新建对局；原存档不会自动覆盖。';}
   const r=id=>E.role(state,id), p=id=>E.player(state,id), pname=id=>E.playerName(state,p(id));
   function toast(text){$('#toast').textContent=text;$('#toast').classList.add('toast');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('toast'),3500);}
-  function persist(){try{localStorage.setItem(storageKey,JSON.stringify(state));saveError='';}catch(err){saveError='本地保存失败，请导出备份';} }
+  function persist(){try{localStorage.setItem(storageKey,JSON.stringify(state));hasSaved=true;saveError='';}catch(err){saveError='本地保存失败，请导出备份';} }
   function resetChat(s){s.advisor||={};delete s.advisor.chat;s.advisor.chatSession=crypto.randomUUID();}
-  function mutate(fn,success=''){const before=E.copy(state);try{fn(state);window.ClockEffects?.sync(state);window.ClockAdvisor?.capture(state);undo.push(before);if(undo.length>60)undo.shift();redo=[];persist();render();if(success)toast(success);}catch(err){state=before;toast(err.message);}}
+  function mutate(fn,success=''){const before=E.copy(state);try{fn(state);window.ClockEffects?.sync(state);window.ClockAdvisor?.capture(state);undo.push(before);if(undo.length>60)undo.shift();redo=[];ui.home=false;persist();render();if(success)toast(success);}catch(err){state=before;toast(err.message);}}
   function roleImage(role){const data=window.CLOCK_DATA;return data?.icons[role?.id]||data?.icons[data?.roles.find(x=>x.name===role?.name&&x.team===role?.team&&data.icons[x.id])?.id];}
   function token(role){const image=roleImage(role);return `<span class="token ${role?.team||'unknown'}">${image?`<img src="${image}" alt="" loading="lazy">`:icon(role?.team==='demon'?'flame':role?.team==='minion'?'eye':role?.team==='outsider'?'moon':role?.team==='traveler'?'flag':role?'shield':'help')}</span>`;}
   function playerOptions(selected='',exclude=''){return state.players.filter(x=>x.id!==exclude).map((x,i)=>`<option value="${esc(x.id)}" ${x.id===selected?'selected':''}>${esc(E.playerName(state,x))}${x.alive?'':'（死亡）'}</option>`).join('');}
@@ -45,7 +45,15 @@
       return;
     }
   }
+  function renderHome(){
+    $('#app').className='home-page';
+    $('#app').innerHTML=`<header class="home-header"><div class="brand">${icon('tower','brandmark')}<div><h1>钟楼 · 说书人的魔典</h1><p>让每一个夜晚，有迹可循。</p></div></div>${button('help','使用说明','help')}</header>
+      <main class="home-main"><section class="home-intro"><h2>一场新的故事，<br>从这里开始。</h2><p>准备剧本与角色，记录每夜行动。<br>把注意力留给围坐在桌边的人。</p>${button('new','新建对局','plus','primary home-start')}<p class="home-note">从布置开始，选好角色后再进入首夜。</p></section>
+      <section class="home-saved" aria-label="上次对局"><h2>${hasSaved?'继续上次的故事':'还没有对局存档'}</h2>${hasSaved?`<h3>${esc(state.title||'未命名对局')}</h3><p class="home-progress">${esc(state.scriptTitle||scripts[state.script]||'自定义剧本')} · ${state.players.length} 人</p><p class="home-phase">${icon(state.phase==='night'?'moon':'sun')}<strong>${state.winner?'已结束 · ':''}${phaseName()}</strong>${state.demo?'<span>演示对局</span>':''}</p>${button('resume','继续上次对局','play','primary')}<p class="home-note">保留原有角色、笔记和进度。存档仅在当前浏览器中保存。</p>${button('export','导出这份存档','download','small')}`:`<p>新建一场对局，或导入已有备份。<br>想先熟悉操作？可以从首夜体验演示。</p>${button('demo-load','体验演示 · 从首夜开始','play')}<p class="home-note">演示使用预设的 10 人角色与座位。</p>`}${loadError?`<p class="home-error" role="alert">${esc(loadError)}</p>`:''}${saveError?`<p class="home-error" role="alert">${esc(saveError)}</p>`:''}</section>
+      <nav class="home-links" aria-label="首页工具">${button('library','浏览角色与剧本','book')}${button('import','导入对局备份','upload')}${hasSaved?button('demo-load','体验首夜演示','play'):''}</nav></main><footer class="home-footer">钟楼说书人 · v2.3.6 <span>无需登录 · 对局自动保存到本机</span></footer>`;
+  }
   function render(){
+    if(ui.home){document.documentElement.dataset.theme='day';renderHome();return;}
     document.documentElement.dataset.theme=state.phase==='night'?'night':'day';
     if(state.draw?.active&&window.ClockDraw){window.ClockDraw.renderPrivate();return;}
     const list=E.night(state), current=currentNight(), n=state.players.length, live=E.alive(state), assigned=state.players.filter(x=>x.role).length;
@@ -55,7 +63,7 @@
     $('#app').className=(ui.public?'public ':'')+'mobile-'+(ui.mobileView||'board');
     $('#app').innerHTML=`
       <header class="header"><div class="brand">${icon('tower','brandmark')}<div><h1>钟楼 · 说书人的魔典</h1><p>让每一个夜晚，有迹可循。</p></div></div>
-      <div class="header-actions"><span class="save-status">${saveError?esc(saveError):'已保存到本机'}</span>${!ui.public?button('undo','','undo','icon','aria-label="撤销" title="撤销 · Ctrl / ⌘ Z" '+(!undo.length?'disabled':''))+button('redo','','redo','icon','aria-label="重做" title="重做 · Ctrl / ⌘ Shift Z" '+(!redo.length?'disabled':''))+button('library','<span class="button-label">角色与剧本</span>','book')+button('export','<span class="button-label">导出存档</span>','download')+button('new','<span class="button-label">新建对局</span>','plus','primary'):''}${button('public',`<span class="button-label">${ui.public?'返回说书人':'公开视角'}</span>`,'eye',ui.public?'primary':'')}${!ui.public?button('tools','<span class="button-label">工具</span>','grid','','aria-label="更多工具"'):''}${button('help','','help','icon','aria-label="使用说明"')}</div></header>
+      <div class="header-actions"><span class="save-status">${saveError?esc(saveError):'已保存到本机'}</span>${!ui.public?button('home','首页','tower')+button('undo','','undo','icon','aria-label="撤销" title="撤销 · Ctrl / ⌘ Z" '+(!undo.length?'disabled':''))+button('redo','','redo','icon','aria-label="重做" title="重做 · Ctrl / ⌘ Shift Z" '+(!redo.length?'disabled':''))+button('library','<span class="button-label">角色与剧本</span>','book')+button('export','<span class="button-label">导出存档</span>','download')+button('new','<span class="button-label">新建对局</span>','plus','primary'):''}${button('public',`<span class="button-label">${ui.public?'返回说书人':'公开视角'}</span>`,'eye',ui.public?'primary':'')}${!ui.public?button('tools','<span class="button-label">工具</span>','grid','','aria-label="更多工具"'):''}${button('help','','help','icon','aria-label="使用说明"')}</div></header>
       ${ui.public?`<div class="public-warning"><span>公开视角 · 只展示姓名、座位、生死和投票标记，不展示角色、笔记及行动。</span>${button('public','返回私人魔典','','small')}</div>`:''}
       <nav class="mobile-switch" aria-label="手机魔典视图"><strong>${phaseName()}</strong>${button('mobile-board','魔典','grid',(ui.mobileView||'board')==='board'?'active':'')}${button('mobile-panel',ui.public?'公开记录':'操作','book',ui.mobileView==='panel'?'active':'')}${!ui.public?button('mobile-timer','计时','clock',ui.mobileView==='timer'?'active':''):''}</nav>
       <main class="workspace">
@@ -178,6 +186,8 @@
   function showCue(text){if(!text.trim()){toast('请先填写要展示的信息。');return;}ui.cue=text;closeModal();$('#overlay-root').innerHTML=`<section class="cue-screen" role="dialog" aria-modal="true" aria-label="玩家信息卡">${button('cue-close','关闭展示','close','close-cue')}<div class="cue-text">${esc(text)}</div><p class="cue-footer">只展示这张信息卡 · 点击关闭或按 Esc 返回魔典</p></section>`;$('.close-cue')?.focus();}
   function modalError(msg){const x=$('#modal-error');if(x)x.textContent=msg;else toast(msg);}
   document.addEventListener('click',event=>{const target=event.target.closest('[data-action]');if(!target||target.disabled)return;const a=target.dataset.action,id=target.dataset.id;try{
+    if(a==='home'){closeModal();ui.home=true;ui.public=false;ui.cue='';render();return;}
+    if(a==='resume'){if(!hasSaved)return;ui.home=false;render();return;}
     if(a.startsWith('mobile-')){ui.mobileView=a.slice(7);render();return;}
     if(a.startsWith('tab-')){closeModal();goTab(a.slice(4));return;}
     if(a==='seat'){if(!id)return;ui.selected=id;if(ui.public){toast(`${pname(id)} · ${p(id).alive?'存活':p(id).ghost?'死亡，仍有一次投票':'死亡，投票已使用'}`);return;}goTab('player');return;}
@@ -188,7 +198,7 @@
     if(a==='export'){download();return;}
     if(a==='import'||a==='script-import'){ui.importMode=a==='import'?'save':'script';$('#import-file').value='';$('#import-file').click();return;}
     if(a==='new'){openModal('new');return;}
-    if(a==='demo-load'){mutate(s=>{Object.keys(s).forEach(k=>delete s[k]);Object.assign(s,demo());});closeModal();ui.tab='night';ui.step='';ui.targets=[];ui.result='';ui.selected='p1';render();return;}
+    if(a==='demo-load'){const start=()=>{mutate(s=>{Object.keys(s).forEach(k=>delete s[k]);Object.assign(s,demo());});closeModal();ui.tab='night';ui.step='';ui.targets=[];ui.result='';ui.selected='p1';render();};if(ui.home&&hasSaved)confirm('打开演示对局','演示会替换当前存档。请先导出需要保留的对局备份。',start);else start();return;}
     if(a==='new-save'){const n=Number($('#new-count').value);if(!Number.isInteger(n)||n<5||n>30)throw Error('人数必须是 5–30 的整数。');const title=$('#new-title').value.trim(),script=$('#new-script').value,names=$('#new-names').value.split('\n').map(x=>x.trim());mutate(s=>{const custom=s.customRoles;Object.keys(s).forEach(k=>delete s[k]);Object.assign(s,script==='wa'?waGame(n,names):E.create(n,script,names));if(script!=='wa')s.customRoles=custom;s.title=title||'鸦木镇的故事';E.log(s,'创建新对局','流程');});ui.selected=state.players[0].id;ui.tab='player';ui.step='';ui.targets=[];ui.result='';closeModal();render();return;}
     if(a==='close-modal'){closeModal();return;}
     if(a==='confirm'){const m=ui.modal,reason=$('#confirm-reason')?.value||'';closeModal();m.fn(reason);return;}
@@ -308,5 +318,5 @@
   }
   document.addEventListener('change',event=>{if(event.target.id==='public-day'){ui.publicDay=Number(event.target.value);render();}});
   try{const saved=JSON.parse(localStorage.getItem(storageKey+'-timer'));if(saved&&Number.isFinite(saved.duration)&&saved.duration>=1&&saved.duration<=10800){timer={...timer,...saved};if(timer.running)timer.remaining=Math.max(0,Math.ceil((timer.end-Date.now())/1000));if(!timer.remaining)timer.running=false;}}catch(e){}
-  window.ClockEffects?.sync(state);window.ClockAdvisor?.capture(state);persist();render();
+  render();
 })();

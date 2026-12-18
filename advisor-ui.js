@@ -18,7 +18,7 @@
     const seq=++requestSequence;const v=await api('snapshot',snapshot);if(seq!==requestSequence||B().state().id!==s.id)return revision;revision=v.revision;lastSnapshot=str;modelAdvice=null;return revision;
   }
   function render(){
-    if(!B()||B().ui().public||B().state().draw?.active)return;
+    if(!B()||B().ui().home||B().ui().public||B().state().draw?.active)return;
     const heading=document.querySelector('.board-heading');
     if(heading&&!document.querySelector('.board-balance')){heading.querySelector('p')?.remove();heading.firstElementChild.insertAdjacentHTML('beforeend',`<div class="board-balance">${balance(B().state().players.some(p=>p.role)?A.assess(B().state()):null,{compact:true})}</div>`);}
     const header=document.querySelector('.header-actions');if(header&&!header.querySelector('[data-action=advisor-open]')){const b=document.createElement('button');b.type='button';b.dataset.action='advisor-open';b.textContent='局势顾问';header.insertBefore(b,header.firstChild);}
