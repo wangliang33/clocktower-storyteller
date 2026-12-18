@@ -38,7 +38,7 @@
     else if(k==='ravenkeeper')a=[ack('核对今晚死亡条件','只有今晚死亡才使用守鸦人能力。'),targets(1,'守鸦人选择一名玩家。'),information('展示所选玩家的角色；醉毒时按实际裁定记录。')];
     else if(k==='savant')a=[step('info','给出一真一假的两条信息','在白天私下处理。分别写清两条信息，在私密备注中注明哪条为真。')];
     else if(k==='amnesiac')a=[roleStep('从角色牌库筛选一种能力，作为本局失忆者的设计；真实身份仍为失忆者，不向玩家透露能力。',{search:true}),step('ability','记录说书人设计的能力','可修改能力与触发条件，仅供说书人查看。'),judge('保存设计后按所选角色操作；不要向失忆者展示角色名称，白天猜测的接近程度另行记录。',{outcome:'amnesiac'})];
-    else if(k==='cannibal')a=[judge('核对最近死于处决的玩家：善良则获得其能力，邪恶则食人族中毒。',{outcome:'cannibal'}),information('告知能力所需的信息；不直接透露食人族是否中毒。')];
+    else if(k==='cannibal')a=[step('option','说书人确认是否发动','先核对今天被处决的玩家、角色与是否死亡；只按最近死于处决者的能力处理。',{options:['发动能力','不发动能力']}),judge('确认后记录说书人决定；善良处决者可获得其能力，邪恶处决者令食人族中毒。',{outcome:'cannibal'})];
     else if(k==='drunk')a=[roleStep('预设认知镇民角色，实际身份仍为酒鬼。',{team:'townsfolk'}),judge('按认知角色正常模拟，但实际能力不生效。',{outcome:'shown'})];
     else if(k==='recluse')a=[judge('为本次角色互动决定是否识别为邪恶、爪牙或恶魔；只影响本次信息，真实身份与阵营不变。'),information()];
     else if(k==='mutant')a=[judge('先确认是否疯狂地证明自己是外来者，再决定是否处决；不自动处决。'),information('记录线下判断和实际处决结果。')];
@@ -163,6 +163,18 @@
   }
   function judgeEffect(s,p,k,c,st,failed){
     const id=p.id,target=E.player(s,c.targets[0]),r=E.role(s,c.role1),out=st.outcome;
+    if(out==='cannibal'){
+      const ex=cannibalExecution(s),source=ex.source;
+      if(c.option==='不发动能力'){c.result='说书人确认：本次不发动食人族能力。';return;}
+      if(c.option!=='发动能力')throw Error('请说书人确认是否发动食人族能力。');
+      if(!source)throw Error('尚无可确认的死于处决者，不能获得新能力。');
+      const actor={...p,statuses:p.statuses.filter(t=>t.slot!=='cannibal')};
+      if(!F.active(s,actor)||F.simulated(s,p)){c.result='食人族当前醉毒、失去能力或已死亡：本次不产生真实能力效果。';return;}
+      F.clear(s,id,'cannibal');
+      if(source.team==='evil'){p.shownRole='';token(s,id,'食人族 · 中毒',id,'poison','permanent','cannibal');c.result=`最近死于处决的是${source.name}（${source.roleName}），邪恶阵营：食人族中毒，不能发动真实能力。`;}
+      else{E.assign(s,id,source.role,'食人族获得最近死于处决者能力',true);c.result=`说书人确认发动：获得${source.name}的${source.roleName}能力；请按该角色的触发条件继续处理。`;}
+      return;
+    }
     if(out==='sweetheart'&&p.alive)throw Error('先标记心上人死亡。');
     root.ClockChristmas?.failedJudge(s,p,c,st,failed);
     if(!out||(failed&&out!=='amnesiac'))return;
@@ -183,7 +195,6 @@
     if(out==='bonecollector'){if(!target||target.alive)throw Error('集骨者请选择死亡玩家。');p.used=true;target.flowRetainedBase??=target.retained;target.retained=true;token(s,target.id,'集骨者 · 恢复能力',id,'reminder','next-night','retained');}
     if(out==='barista'){if(!target||!c.option)throw Error('请选择目标和效果。');F.clear(s,id,'barista');token(s,target.id,'咖啡师 · '+c.option,id,'reminder','next-night','barista');}
     if(out==='beggar'){if(!target||target.alive||!target.ghost)throw Error('请选择尚有亡者票的死亡玩家。');target.ghost=false;p.ghost=true;token(s,id,'乞丐 · 获得亡者票',target.id,'reminder','manual');}
-    if(out==='cannibal'){const last=s.history.find(h=>h.type==='处决'&&h.text.includes('被处决'));const dead=last&&s.players.find(x=>last.text.startsWith(x.name+' ')&&!x.alive);if(!dead)throw Error('尚无最近死于处决的玩家。');F.clear(s,id,'cannibal');if(dead.team==='evil')token(s,id,'食人族 · 中毒',id,'poison','permanent','cannibal');else E.assign(s,id,dead.role,'食人族获得最近处决者能力',true);}
     if(c.outcome==='死亡'&&['kill','fanggu','vigormortis','imp','nodashii'].includes(out)){
       if(!target)throw Error('请选择死亡目标。');if(F.has(target,'protect')&&!c.reason.trim())throw Error('目标有保护标记，请记录为何仍然死亡。');
       if(out==='fanggu'&&E.role(s,target.role)?.team==='outsider'&&!s.fangGuJumped){s.fangGuJumped=true;E.assign(s,target.id,p.role,'方古首次杀死外来者，转化为邪恶方古');target.team='evil';if(p.alive)E.death(s,id,'方古跳转代替目标死亡');c.result=`${F.names(s,[id])}死亡；${F.names(s,[target.id])}成为邪恶方古。叫醒新方古，告知新角色与邪恶阵营；本夜不再重复攻击。`;const newItem=E.night(s).find(t=>t.pid===target.id);if(newItem&&!s.completed.includes(newItem.key))E.complete(s,newItem.key,[], '本夜方古行动已由原方古执行；转化后不再重复攻击。');}
@@ -195,5 +206,15 @@
   }
   function validate(s){if(s.actionSessions!==undefined){if(!s.actionSessions||typeof s.actionSessions!=='object'||Array.isArray(s.actionSessions))throw Error('分步行动存档格式不正确。');for(const c of Object.values(s.actionSessions))if(!c||typeof c.key!=='string'||typeof c.actor!=='string'||!Number.isInteger(c.index)||c.index<0||!Array.isArray(c.targets)||!Array.isArray(c.checkpoints)||typeof c.result!=='string')throw Error('分步行动数据不完整。');}}
   function pithagNight(s){return s.phase==='night'&&s.history.some(h=>h.phase===E.label(s)&&h.type==='特殊规则'&&h.text.startsWith('麻脸巫婆创造恶魔'));}
-  root.ClockFlow={definition,roleKey,get,save,confirm,back,refreshInfo,infoPolicy,nearest,warnings,validate,pithagNight};
+  function cannibalExecution(s){
+    const day=s.phase==='night'?s.round-1:s.round,records=s.history.filter(h=>h.type==='处决'),phase=`第 ${day} 天`;
+    const describe=h=>{if(!h)return null;const p=E.player(s,h.playerId)||s.players.find(p=>h.text.startsWith(p.name+' 被处决')),r=E.role(s,h.role||p?.role);const died=h.died??(!h.text.includes('未死亡')&&s.history.some(d=>d.type==='死亡'&&d.phase===h.phase&&d.detail==='处决'&&h.text.startsWith(d.text.replace(/ 死亡$/,'')+' 被处决')));return {id:p?.id,name:p?E.playerName(s,p):h.text.split(' 被处决')[0],role:r?.id,roleName:r?.name||'旧记录未保存角色',team:h.team||p?.team,died,phase:h.phase};};
+    const today=describe(records.find(h=>h.phase===phase)),source=records.map(describe).find(x=>x.died&&x.role&&x.team);
+    return {day,today,source};
+  }
+  function cannibalNotice(s){
+    if(!['day','night'].includes(s.phase))return '';const e=root.ClockBridge.esc,ex=cannibalExecution(s);if(ex.day<1)return '';
+    return s.players.filter(p=>p.alive&&F.rid(s,p)==='cannibal').map(p=>`<div class="callout" role="status"><strong>食人族 · 请说书人确认是否发动</strong><p>${ex.today?`第 ${ex.day} 天被处决：${e(ex.today.name)} · ${e(ex.today.roleName)} · ${ex.today.died?'死于处决':'未死于处决'}`:`第 ${ex.day} 天尚无处决记录。`}</p><p>${ex.source?`最近死于处决：${e(ex.source.name)} · ${e(ex.source.roleName)}。请核对能力触发条件与食人族状态。`:'尚无死于处决者，不能获得新能力。'}</p><button type="button" data-action="flow-cannibal-open" data-id="${e(p.id)}" data-role="${e(p.role)}">${e(E.playerName(s,p))} · 确认是否发动</button></div>`).join('');
+  }
+  root.ClockFlow={definition,roleKey,get,save,confirm,back,refreshInfo,infoPolicy,nearest,warnings,validate,pithagNight,cannibalExecution,cannibalNotice};
 })(typeof window!=='undefined'?window:globalThis);

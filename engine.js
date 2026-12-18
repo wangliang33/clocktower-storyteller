@@ -140,9 +140,10 @@
   }
   function execute(s,killed=true) {
     if(s.phase!=='day'||s.vote||!s.block?.id||s.block.tied||s.executed)throw Error('当前没有可处决的玩家。');
-    const p=player(s,s.block.id);s.executed=p.id;
+    const p=player(s,s.block.id),died=killed&&p.alive;s.executed=p.id;
     log(s,`${p.name} 被处决${killed?'':'但未死亡'}`,'处决',killed?'处决并死亡':'说书人裁定能力阻止死亡');
     s.history[0].playerId=p.id;
+    s.history[0].died=died;
     s.history[0].team=p.team;s.history[0].role=p.role;s.history[0].category=root.ClockEngine.characterType?.(s,p)||role(s,p.role)?.team;
     if(killed&&p.alive)root.ClockEngine.death(s,p.id,'处决');
     s.block=null;
