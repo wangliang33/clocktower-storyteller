@@ -10,6 +10,8 @@
 :root[data-theme="night"] .seat:hover{border-color:#a3c2bf80;background:linear-gradient(155deg,#2b4048,#203239)}
 :root[data-theme="night"] .seat:focus-visible{outline:2px solid #dfc38b;outline-offset:3px}
 :root[data-theme="night"] :is(input,select,textarea){background:#18252c;border-color:#586a72;color:var(--ink)}
+:root[data-theme="night"] select{color-scheme:light;background:#f4f1e9;color:#203d38;border-color:#8b9f96}
+:root[data-theme="night"] :is(option,optgroup){background:#f4f1e9;color:#203d38}
 :root[data-theme="night"] :is(input,textarea)::placeholder{color:#9aaca7}
 :root[data-theme="night"] button:hover{background:#30434a;border-color:#789087}
 :root[data-theme="night"] button.primary{background:#316b59;border-color:#639980;color:#fff}
