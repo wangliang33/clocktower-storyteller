@@ -50,7 +50,7 @@
     $('#app').innerHTML=`<header class="home-header"><div class="brand">${icon('tower','brandmark')}<div><h1>钟楼 · 说书人的魔典</h1><p>让每一个夜晚，有迹可循。</p></div></div>${button('help','使用说明','help')}</header>
       <main class="home-main"><section class="home-intro"><h2>一场新的故事，<br>从这里开始。</h2><p>准备剧本与角色，记录每夜行动。<br>把注意力留给围坐在桌边的人。</p>${button('new','新建对局','plus','primary home-start')}<p class="home-note">从布置开始，选好角色后再进入首夜。</p></section>
       <section class="home-saved" aria-label="上次对局"><h2>${hasSaved?'继续上次的故事':'还没有对局存档'}</h2>${hasSaved?`<h3>${esc(state.title||'未命名对局')}</h3><p class="home-progress">${esc(state.scriptTitle||scripts[state.script]||'自定义剧本')} · ${state.players.length} 人</p><p class="home-phase">${icon(state.phase==='night'?'moon':'sun')}<strong>${state.winner?'已结束 · ':''}${phaseName()}</strong>${state.demo?'<span>演示对局</span>':''}</p>${button('resume','继续上次对局','play','primary')}<p class="home-note">保留原有角色、笔记和进度。存档仅在当前浏览器中保存。</p>${button('export','导出这份存档','download','small')}`:`<p>新建一场对局，或导入已有备份。<br>想先熟悉操作？可以从首夜体验演示。</p>${button('demo-load','体验演示 · 从首夜开始','play')}<p class="home-note">演示使用预设的 10 人角色与座位。</p>`}${loadError?`<p class="home-error" role="alert">${esc(loadError)}</p>`:''}${saveError?`<p class="home-error" role="alert">${esc(saveError)}</p>`:''}</section>
-      <nav class="home-links" aria-label="首页工具">${button('library','浏览角色与剧本','book')}${button('import','导入对局备份','upload')}${hasSaved?button('demo-load','体验首夜演示','play'):''}</nav></main><footer class="home-footer">钟楼说书人 · v2.3.9 <span>无需登录 · 对局自动保存到本机</span></footer>`;
+      <nav class="home-links" aria-label="首页工具">${button('library','浏览角色与剧本','book')}${button('import','导入对局备份','upload')}${hasSaved?button('demo-load','体验首夜演示','play'):''}</nav></main><footer class="home-footer">钟楼说书人 · v2.3.10 <span>无需登录 · 对局自动保存到本机</span></footer>`;
   }
   function render(){
     if(ui.home){document.documentElement.dataset.theme='day';renderHome();return;}
@@ -77,6 +77,7 @@
         <footer class="left-foot">纯本地魔典 · 无需登录<br>角色变化、标记与每次行动<br>都保留在对局记录中。<br>${button('import','导入对局备份','upload','small gap')}</footer>
       </aside>
       <section class="board-column" aria-label="座位魔典">
+        ${!ui.public?window.ClockGossip.dailyNotice(state):''}
         ${!ui.public&&window.ClockFlow.pithagNight(state)?'<div class="flow-state-warning" role="alert"><strong>麻脸巫婆本夜创造了恶魔</strong><p>当晚哪些玩家死亡，由说书人决定。请核对所有死亡并记录裁定依据。</p></div>':''}
         <div class="board-heading"><div><h2>${ui.public?'鸦木镇的广场':'围坐在钟楼之下'}</h2><p>${ui.public?'点击座位查看公开状态':'点击座位管理角色、状态和笔记；标记详情留在侧栏。'}</p></div><div class="board-tools" aria-label="座位布局">${button('layout-circle','圆桌','circle',!isGrid?'active':'')}${button('layout-grid','列表','grid',isGrid?'active':'')}</div></div>
         ${state.winner?`<div class="winner gap">本局结束 · ${state.winner==='good'?'善良阵营':'邪恶阵营'}获胜</div>`:''}
