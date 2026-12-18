@@ -44,7 +44,8 @@
   }
   function goonChoice(s,p,c,k){
     const choices=['snakecharmer','innkeeper','gambler','lycanthrope','assassin','widow','fearmonger','nightwatchman','hostage','kazali','poisoner','monk','sailor','fortuneteller','puzzlemaster','dreamer','ravenkeeper','godfather','cerenovus','pithag','preacher','fanggu','vigormortis','imp','nodashii','lunatic','bonecollector','harlot','beggar'];
-    if(s.phase!=='night'||!choices.includes(k)||['assassin','nightwatchman'].includes(k)&&(c.option!=='使用'||p.used)||k==='kazali'&&s.kazaliSetup&&!s.kazaliSetup.resolved)return;
+    const ability=E.role(s,c.role)?.ability||'',playerChoice=choices.includes(k)||/你(?:要|可以)?选择[^。；]*玩家|you (?:may |must )?choose[^.]*players?/i.test(ability);
+    if(s.phase!=='night'||!playerChoice||['assassin','nightwatchman'].includes(k)&&(c.option!=='使用'||p.used)||k==='kazali'&&s.kazaliSetup&&!s.kazaliSetup.resolved)return;
     for(const id of c.targets){const t=E.player(s,id);if(F.abilityRid(s,t)!=='goon')continue;
       const from=t.team,triggered=F.active(s,t)&&t.goonRound!==s.round;
       let reason=t.goonRound===s.round?'本夜已触发首个选择':!F.active(s,t)?'莽夫当前能力无效':'首个夜间玩家选择';
