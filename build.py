@@ -1,6 +1,7 @@
 """Create the portable offline edition and its corresponding source archive."""
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
+import base64
 import re
 
 HERE = Path(__file__).resolve().parent
@@ -16,6 +17,10 @@ html = re.sub(r'<link rel="stylesheet" href="theme\.css(?:\?[^"\s]*)?">', lambda
 html = re.sub(r'<link rel="stylesheet" href="chat\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'chat.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="chat-dock\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'chat-dock.css').read_text() + '</style>', html)
 html = re.sub(r'<link rel="stylesheet" href="information\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + (HERE / 'information.css').read_text() + '</style>', html)
+design = (HERE / 'design.css').read_text()
+for font in (HERE / 'data/fonts').glob('story-serif-*.ttf'):
+    design = design.replace('data/fonts/' + font.name, 'data:font/ttf;base64,' + base64.b64encode(font.read_bytes()).decode())
+html = re.sub(r'<link rel="stylesheet" href="design\.css(?:\?[^"\s]*)?">', lambda match: '<style>' + design + '</style>', html)
 for name in ['roles.js', 'translations.js', 'source-data.js', 'christmas-data.js', 'psychology-v8-data.js', 'engine.js', 'effects.js', 'gossip.js', 'flows.js', 'allocation.js', 'christmas.js', 'drawing.js', 'effects-ui.js', 'flows-ui.js', 'christmas-ui.js', 'advisor.js', 'information.js', 'recap.js', 'app.js', 'chat-ui.js', 'advisor-ui.js', 'information-ui.js']:
     code = (HERE / name).read_text().replace('</script', '<\\/script')
     if name in ['source-data.js', 'christmas-data.js', 'psychology-v8-data.js']:
@@ -31,6 +36,9 @@ offline = ROOT / '钟楼说书人-离线版.html'
 offline.write_text(html)
 archive = ROOT / 'clocktower-v1.zip'
 with ZipFile(archive, 'w', ZIP_DEFLATED) as package:
+    package.write(HERE / 'design.css', 'clocktower/design.css')
+    package.write(HERE / 'DESIGN.md', 'clocktower/DESIGN.md')
+    package.write(HERE / 'PRODUCT.md', 'clocktower/PRODUCT.md')
     package.write(HERE / 'gossip.js', 'clocktower/gossip.js')
     package.write(HERE / 'gossip-tests.mjs', 'clocktower/gossip-tests.mjs')
     package.write(HERE / 'role-link-tests.mjs', 'clocktower/role-link-tests.mjs')

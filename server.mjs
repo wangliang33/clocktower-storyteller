@@ -114,9 +114,9 @@ export function startServer({port=Number(process.env.PORT)||8767,open=false,loca
       }
       if(!['GET','HEAD'].includes(req.method))return send(405,{error:'方法不支持'});
       const relative=decodeURIComponent(route==='/'?'/index.html':route).slice(1);
-      if(relative.split('/').some(x=>x.startsWith('.')||x==='node_modules')||!/^([a-zA-Z0-9_-]+\.(html|css|js)|data\/[a-zA-Z0-9_./-]+\.(json|png|svg|webp))$/.test(relative))return send(404,{error:'文件不存在'});
+      if(relative.split('/').some(x=>x.startsWith('.')||x==='node_modules')||!/^([a-zA-Z0-9_-]+\.(html|css|js)|data\/[a-zA-Z0-9_./-]+\.(json|png|svg|webp|ttf))$/.test(relative))return send(404,{error:'文件不存在'});
       const file=path.resolve(ROOT,relative);if(!file.startsWith(ROOT+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return send(404,{error:'文件不存在'});
-      const type={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'}[path.extname(file)];
+      const type={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ttf':'font/ttf'}[path.extname(file)];
       res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});if(req.method==='HEAD')res.end();else fs.createReadStream(file).pipe(res);
     }catch(e){if(!res.headersSent)send(400,{error:e.message==='Invalid URL'?'接口地址格式错误':e.message});else res.end();}
   });

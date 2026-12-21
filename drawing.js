@@ -78,7 +78,7 @@
   function enhance(){
     if($('#app').className==='public')return;
     const nav=$('.nav-list');if(nav)nav.insertAdjacentHTML('afterbegin',btn('catalog-open','剧本资料库')+btn('source-rules','角色冲突与来源'));
-    $('.header-actions')?.insertAdjacentHTML('afterbegin',btn('draw-settings','♜ <span class="button-label">线下抽牌</span>','aria-label="线下抽牌设置"'));
+    $('.header-actions')?.insertAdjacentHTML('afterbegin',btn('draw-settings','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V9h12v12M9 9V4h6v5M8 4h8M4 21h16M10 21v-5h4v5M10 12h4M12 1v3"/></svg><span class="button-label">线下抽牌</span>','aria-label="线下抽牌设置"'));
     const s=B().state();s.players.forEach(p=>{const el=$(`.seat[data-id="${p.id}"] .seat-number`);if(el&&s.draw?.newbies.includes(p.id))el.textContent+=' · 新手';});
   }
   function enhanceModal(m){
