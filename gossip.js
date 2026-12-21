@@ -10,11 +10,12 @@
   }
   const day=s=>s.phase==='night'?Math.max(0,s.round-1):s.round;
   const key=(s,id)=>id+':'+day(s);
-  function seed(s,c){const old=s.gossipDeclarations?.[key(s,c.actor)];if(!c.result&&old){c.result=old.statement;c.manualResult=true;c.option=old.option||'';c.gossipReview=old.review;c.gossipSnapshot=old.snapshot;c.gossipBlockedAtDeclaration=old.blockedAtDeclaration;}return c;}
+  function seed(s,c){const old=s.gossipDeclarations?.[key(s,c.actor)];if(!c.result&&old&&c.option!=='未声明'){c.result=old.statement;c.manualResult=true;c.option=old.option||'';c.gossipReview=old.review;c.gossipSnapshot=old.snapshot;c.gossipBlockedAtDeclaration=old.blockedAtDeclaration;}return c;}
   function saveDeclaration(s,c){if(s.phase==='day'&&c.gossipBlockedAtDeclaration===undefined){const p=root.ClockEngine.player(s,c.actor),F=root.ClockEffects;c.gossipBlockedAtDeclaration=F.impaired(s,p)||F.disabled(s,p)||F.simulated(s,p)||!p.alive&&!p.retained;}s.gossipDeclarations||={};s.gossipDeclarations[key(s,c.actor)]={day:day(s),statement:c.result,option:c.option,review:c.gossipReview,snapshot:c.gossipSnapshot,blockedAtDeclaration:c.gossipBlockedAtDeclaration};}
   const stamp=s=>JSON.stringify(facts(root.ClockAdvisor.snapshot(s)));
   function state(s,c){const v=c.gossipReview;if(!v||v.statement!==c.result||v.day!==day(s))return {verdict:'unknown',reason:'尚未核对这条声明，请点击 AI 判断；无法判断时需说书人复核。'};if(v.facts!==stamp(s))return {verdict:'unknown',reason:'对局事实已变化，旧 AI 判断仅供参考。请重新判断，或记录说书人复核依据。'};return v;}
   function view(s,p,c){
+    if(c.option==='未声明')return `<div class="callout" role="status">第 ${day(s)} 天未发表声明，不触发造谣者死亡。</div>`;
     const b=root.ClockBridge,e=b.esc,v=state(s,c),blocked=c.gossipBlockedAtDeclaration||root.ClockEffects.impaired(s,p)||root.ClockEffects.disabled(s,p)||root.ClockEffects.simulated(s,p)||!p.alive&&!p.retained;
     const title=v.verdict==='true'?'AI 判断：陈述为真':v.verdict==='false'?'AI 判断：陈述为假':'AI 无法确认 · 请说书人复核，防止 DQ';
     const hint=v.verdict==='true'?blocked?'声明时或当前造谣者能力无效，不能仅凭真陈述判死；请核对声明与结算时状态。':'若声明时与当晚造谣者能力均有效，应判一名玩家死亡。由说书人选择目标并确认。':v.verdict==='false'?'此陈述不触发造谣者死亡；其他死亡来源另行处理。':'不要直接按真或假结算。核对声明当时事实；手动裁定须勾选已核对并填写依据。';
@@ -39,8 +40,8 @@
     const E=root.ClockEngine,F=root.ClockEffects,e=root.ClockBridge.esc;
     const actors=s.players.filter(p=>(p.alive||p.retained)&&F.abilityRid(s,p)==='gossip');
     return actors.map(p=>{const old=s.gossipDeclarations?.[key(s,p.id)],at=day(s),has=!!old?.statement?.trim();
-      const title=s.phase==='day'?`造谣者 · 第 ${at} 天${has?'声明已记录':'需要填写新声明'}`:`造谣者 · 第 ${at} 天声明的当晚结算`;
-      const hint=s.phase==='day'?has?'请按今天的公开声明核对真假；真声明在当晚结算。':'每天重新记录当天的公开声明，再由 AI 判断；前一天声明不会自动沿用。':has?'核对这一天的声明与能力状态；声明为真时，由说书人选择当晚死亡玩家。':'这一天尚未记录公开声明，请补记并核对，不能沿用前一天声明判死。';
+      const title=s.phase==='day'?`造谣者 · 第 ${at} 天${old?.option==='未声明'?'已记录未声明':has?'声明已记录':'需要填写新声明'}`:`造谣者 · 第 ${at} 天声明的当晚结算`;
+      const hint=old?.option==='未声明'?'今天未发表声明，不触发造谣者死亡。':s.phase==='day'?has?'请按今天的公开声明核对真假；真声明在当晚结算。':'每天重新记录当天的公开声明，再由 AI 判断；前一天声明不会自动沿用。':has?'核对这一天的声明与能力状态；声明为真时，由说书人选择当晚死亡玩家。':'这一天尚未记录公开声明，请补记并核对，不能沿用前一天声明判死。';
       return `<div class="callout" role="status"><strong>${e(title)} · ${e(E.playerName(s,p))}</strong><p>${e(hint)}</p>${has?`<p>当天声明：${e(old.statement)}</p>`:''}<button type="button" data-action="flow-open" data-id="${e(p.id)}">${s.phase==='day'?has?'查看今天的声明与判断':`填写第 ${at} 天的新声明`:'核对声明并处理当晚提示'}</button></div>`;
     }).join('');
   }

@@ -34,6 +34,7 @@
   const oldBalloon=(s,c)=>/直到/.test(E.role(s,c.role)?.ability||'');
   function beforeConfirm(s,p,c,st,k){
     if(k==='gossip'){
+      if(st.type==='option'&&c.option!=='未声明'&&!c.result.trim())throw Error('请先填写当天公开声明，或选择未声明。');
       const G=root.ClockGossip;
       if(st.type==='ability'&&c.result.trim()){c.manualResult=true;if(G){c.gossipSnapshot||={...root.ClockAdvisor?.snapshot(s),declaredDay:G.day(s),recordedPhase:s.phase};G.saveDeclaration(s,c);}}
       if((st.type==='option'||st.outcome==='christmas-gossip')&&G){const verdict=G.state(s,c).verdict,expected=verdict==='true'?'正确':verdict==='false'?'错误':'无法判断';if(c.option!==expected&&c.option!=='未声明'&&(!c.override||!c.reason.trim()))throw Error('AI 判断未确认或与手动裁定不同，请勾选已核对并填写说书人依据。');}

@@ -10,7 +10,7 @@
   function render(){
     const dock=document.querySelector('#chat-dock');if(!dock||B().ui().public)return;
     if(gameId!==session()){gameId=session();++generation;sending=false;polling=false;U().reset();}
-    const open=B().ui().chatOpen!==false;
+    const open=B().ui().chatOpen===true;
     dock.classList.toggle('collapsed',!open);
     dock.innerHTML=`<div class="chat-dock-heading"><strong>说书人 AI 聊天</strong><span>仅本局 · 仅说书人可见</span><button type="button" data-action="advisor-settings">模型 / TRAE</button>${button('toggle',open?'收起':'展开',`aria-expanded="${open}"`)}</div>${open?view():''}`;
     const room=dock.querySelector('.chat-room');if(room){const editor=document.createElement('div'),options=document.createElement('div');editor.className='chat-editor';options.className='chat-options';const form=room.querySelector('#chat-form');[...room.children].filter(el=>el!==form&&!el.classList.contains('chat-history')).forEach(el=>options.append(el));editor.append(options,form);room.append(editor);}
@@ -48,7 +48,7 @@
     const t=e.target.closest('[data-chat]');if(!t||B().ui().public)return;e.preventDefault();const c=state(),s=B().state();c.error='';
     try{
       const a=t.dataset.chat;
-      if(a==='toggle'){B().ui().chatOpen=B().ui().chatOpen===false;B().render();return;}
+      if(a==='toggle'){B().ui().chatOpen=B().ui().chatOpen!==true;B().render();return;}
       if(a==='send'){await send();return;}
       if(a==='savant')c.draft='请根据当前本局事实，为清醒且未中毒的博学者设计三组信息，每组两句话一真一假。逐条给出真假依据；playerInfo 只提供第一组的两句话，不标真假、不泄露说书人解释。事实不足时明确说明。';
       if(a==='role')c.draft='请核对选中角色的真实身份、认知角色与醉毒状态，给出本轮合法操作建议和适合展示的信息；说明规则依据。';

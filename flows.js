@@ -151,7 +151,7 @@
       if(st.effect&&!failed){const target=c.secondary||pool[0];if(target){F.clear(s,id,st.effect);token(s,target,st.effect==='courtier'?'侍臣 · 醉酒':st.effect==='sailor-drunk'?'水手 · 醉酒':'旅店老板 · 醉酒',id,'drunk',st.effect==='courtier'?'three-nights':'next-night',st.effect);if(st.effect==='courtier'){if(p.used)throw Error('侍臣能力已使用。');p.used=true;}}else if(st.effect==='courtier'){if(p.used)throw Error('侍臣能力已使用。');p.used=true;}}
     }
     if(st.type==='option'&&!st.options.includes(c.option))throw Error('请选择本步骤的结果。');
-    if(['info','ability'].includes(st.type)&&!c.result.trim())throw Error('请填写本次实际展示信息或能力。');
+    if(['info','ability'].includes(st.type)&&!c.result.trim()&&!(k==='gossip'&&c.option==='未声明'))throw Error('请填写本次实际展示信息或能力。');
     if(st.type==='grimoire'&&!c.viewed&&!c.override)throw Error('先展示魔典，或勾选已在线下处理。');
     if(st.type==='tokens'&&c.tokenText&&!failed){if(!ps.length)throw Error('请先记录 token 的目标玩家。');ps.forEach(x=>token(s,x.id,c.tokenText,id,c.tokenKind||F.statusKind({text:c.tokenText}),c.expiry||'manual'));}
     if(st.type==='judge')judgeEffect(s,p,k,c,st,failed);

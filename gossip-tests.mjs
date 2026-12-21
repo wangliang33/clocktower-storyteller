@@ -15,6 +15,15 @@ assert.equal(G.normalize({verdict:'true',reason:'猜测',evidence:[]},snap).verd
 assert.equal(G.normalize({verdict:'true',reason:'伪造证据',evidence:['no-such-id']},snap).verdict,'unknown');
 assert.equal(G.normalize({verdict:'false',reason:'2号不是恶魔',evidence:['player:p2']},snap).verdict,'false');
 const s=game();let a=Q.get(s,'p1');assert.equal(a.result,'','gossip must not generate a statement');
+const none=game();let no=Q.confirm(none,'p1');
+no.option='未声明';no=Q.confirm(none,'p1',no);
+assert.equal(Q.definition(none,none.players[0]).steps[no.index].type,'option');
+const falseClaim={...no,option:'正确',override:true,reason:'不能把空声明判真'};
+assert.throws(()=>Q.confirm(none,'p1',falseClaim),/填写当天公开声明/);
+while(!no.done)no=Q.confirm(none,'p1',no);
+assert(none.players.every(p=>p.alive));assert.equal(none.gossipDeclarations['p1:1'].option,'未声明');
+none.phase='night';none.round=2;let noNight=Q.get(none,'p1');while(!noNight.done)noNight=Q.confirm(none,'p1',noNight);
+assert(none.players.every(p=>p.alive),'no declaration must never cause a gossip death');
 a.result='2号是镇长';a.manualResult=true;a.option='正确';a.override=true;a.reason='说书人已核对2号角色';
 while(!a.done)a=Q.confirm(s,'p1',a);
 assert(s.players.every(p=>p.alive),'day must not kill');assert.equal(s.gossipDeclarations['p1:1'].statement,'2号是镇长');
