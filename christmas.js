@@ -9,10 +9,13 @@
   const judge=(outcome,help)=>step('judge','确认能力效果',help,{outcome});
   const rs=(help,extra={})=>step('role','选择角色',help,extra);
   const info=help=>step('info','展示与记录信息',help);
+  const perjuryRoles=['nightwatchman','widow','kaidou','fearmonger','leviathan'];
+  const perjuryPrivate=k=>['nightwatchman','widow'].includes(k);
+  function perjuryNext(s,c){const k=F.identity(E.role(s,c.role1));if(c.index===3){if(c.option==='无事发生')return 6;if(!perjuryPrivate(k))return k==='kaidou'?5:6;}if(c.index===4&&k!=='nightwatchman')return 6;if(c.index===5&&k!=='kaidou')return 6;return c.index;}
   function definition(s,p,k,first){
     const r=E.role(s,p.shownRole||p.role);let a;
     if(k==='kaidou')a=[step('option','是否更换能力','不选择则保留上次能力；选择在场角色将失去旧能力，且不获得新能力。',{options:['选择角色','不选择']}),rs('选择本剧本角色；可选在场角色，但不会获得其能力。',{optional:true}),judge('christmas-kaidou','实际身份仍为怪盗；成功获得能力后公开公告，恶魔能力会暂停真实恶魔自身唤醒。'),info('向全体公开获得的能力，不公开怪盗座位。')];
-    else if(k==='perjurygenius')a=[rs('爪牙只选角色，不选受骗玩家。'),step('option','说书人决定是否欺骗','允许无事发生；疯狂指令只是假信息，不附带真实处决惩罚。',{options:['无事发生','私下假信息','公开假公告']}),pick('由说书人选择受骗玩家；公开公告或无事发生时可留空。守夜人可另选第二名玩家作为假守夜人。',{count:null}),step('role2','虚假疯狂指令的角色','假洗脑指令时由说书人选善良角色，其他情况留空。',{team:'good',optional:true}),judge('christmas-perjury','只制造假信息，不发动所选角色的真实能力。'),info('展示文本不会标为“假信息”，也不包含真实疯狂惩罚；请核对再展示。')];
+    else if(k==='perjurygenius')a=[rs('伪证天才只能选择本板标记的守夜人、寡妇、怪盗、恐惧之灵、利维坦；选好后让他闭眼。',{allowedRoles:perjuryRoles}),step('option','说书人决定是否制造欺骗','按所选角色自动进入私下通知或公开公告，也可以决定无事发生。',{options:['无事发生','私下假信息','公开假公告']}),pick('说书人选择一名受骗玩家；选择寡妇时必须是善良玩家。',{count:1}),step('secondary','选择假守夜人','选定受骗玩家将被告知，这名玩家是守夜人。',{pool:'perjury-watchman'}),step('role2','假称怪盗获得的能力','选择本剧本角色，公开告知怪盗获得了该能力；不赋予任何真实能力。'),judge('christmas-perjury','记录欺骗对象与假通知，只添加信息提醒；不改变真实角色、阵营或能力。'),info('私下通知只展示给选定的受骗者；公开公告向全体展示，不暴露伪证天才或受骗对象。')];
     else if(k==='kazali'&&s.round===1&&s.kazaliSetup)a=[pick('选择成为爪牙的玩家，可选择莽夫；不可选择自己或已选玩家。',{noSelf:true,living:true}),rs('选择本剧本中尚未使用的爪牙角色。',{team:'minion'}),judge('christmas-kazali','每确认一位就转变角色与邪恶阵营；全部选择完成前重复此流程。')];
     else if(k==='kazali'||k==='hostage')a=[pick('从第二夜起选择攻击目标。'),judge('christmas-kill','自动核对醉毒、半兽人阻止恶魔死亡和保护；特殊死亡需记录理由。')];
     else if(k==='lycanthrope')a=[pick('选择存活玩家，可选自己。',{living:true}),judge('christmas-lycanthrope','只有善良且非“被当作邪恶”的玩家实际死亡，才阻止本夜恶魔造成死亡。')];
@@ -33,6 +36,14 @@
   function announce(s,text){s.christmasAnnouncements||=[];s.christmasAnnouncements.push({phase:E.label(s),text});E.log(s,text,'公开公告');}
   const oldBalloon=(s,c)=>/直到/.test(E.role(s,c.role)?.ability||'');
   function beforeConfirm(s,p,c,st,k){
+    if(k==='perjurygenius'){
+      const selected=F.identity(E.role(s,c.role1));
+      if(st.type==='role'&&!perjuryRoles.includes(selected))throw Error('伪证天才只能选择守夜人、寡妇、怪盗、恐惧之灵、利维坦。');
+      if(st.type==='role'&&!c.option)c.option=perjuryPrivate(selected)?'私下假信息':'公开假公告';
+      if(st.type==='option'&&c.option!=='无事发生'&&c.option!==(perjuryPrivate(selected)?'私下假信息':'公开假公告'))throw Error('请按所选角色选择私下通知或公开公告。');
+      if(st.type==='targets'&&c.option!=='无事发生'&&selected==='widow'&&E.player(s,c.targets[0])?.team!=='good')throw Error('寡妇假通知必须选择一名善良玩家。');
+      if(st.type==='role2'&&(!E.role(s,c.role2)||!E.inScript(s,E.role(s,c.role2))||E.role(s,c.role2).team==='fabled'))throw Error('请选择本剧本中的角色能力。');
+    }
     if(k==='gossip'){
       if(st.type==='option'&&c.option!=='未声明'&&!c.result.trim())throw Error('请先填写当天公开声明，或选择未声明。');
       const G=root.ClockGossip;
@@ -44,6 +55,7 @@
     if(st.type==='targets'&&k==='balloonist'&&oldBalloon(s,c)&&!F.impaired(s,p)&&!c.override){const seen=Object.values(s.actionSessions||{}).filter(x=>x.actor===p.id&&x.done&&x.key!==c.key).map(x=>x.balloonType);if(seen.includes(kind(s,E.player(s,c.targets[0]))))throw Error('本版气球驾驶员不能重复得知同一角色类型。');c.balloonType=kind(s,E.player(s,c.targets[0]));}
   }
   function goonChoice(s,p,c,k){
+    if(k==='perjurygenius')return;
     const choices=['snakecharmer','innkeeper','gambler','lycanthrope','assassin','widow','fearmonger','nightwatchman','hostage','kazali','poisoner','monk','sailor','fortuneteller','puzzlemaster','dreamer','ravenkeeper','godfather','cerenovus','pithag','preacher','fanggu','vigormortis','imp','nodashii','lunatic','bonecollector','harlot','beggar'];
     const ability=E.role(s,c.role)?.ability||'',playerChoice=choices.includes(k)||/你(?:要|可以)?选择[^。；]*玩家|you (?:may |must )?choose[^.]*players?/i.test(ability);
     if(s.phase!=='night'||!playerChoice||['assassin','nightwatchman'].includes(k)&&(c.option!=='使用'||p.used)||k==='kazali'&&s.kazaliSetup&&!s.kazaliSetup.resolved)return;
@@ -72,7 +84,7 @@
     if(k==='leviathan')text=`利维坦在场；即将进入第${s.round}个白天。`;
     if(k==='nightwatchman')text=c.option==='不使用'?'本次不使用能力。':c.targets.length?`告知${F.names(s,c.targets)}：${E.playerName(s,p)}是守夜人。`:'';
     if(k==='kaidou')text=c.option==='不选择'?'保留上次获得的能力。':c.gained?`怪盗获得了${E.role(s,c.role1)?.name}的能力。`:'本次没有获得新能力。';
-    if(k==='perjurygenius'){const selected=F.identity(E.role(s,c.role1)),claimed=E.role(s,c.role2);text=c.option==='无事发生'?'本次无事发生。':selected==='widow'?'寡妇在场。':selected==='fearmonger'?'恐惧之灵选择了新的玩家。':selected==='leviathan'?`利维坦在场，现在是第${s.round}个白天。`:selected==='nightwatchman'&&c.targets.length?`${F.names(s,[c.targets[1]||s.players.find(x=>x.id!==c.targets[0]&&x.id!==c.actor)?.id])}是守夜人。`:selected==='cerenovus'&&claimed?`明天请疯狂地证明自己是${claimed.name}。`:selected==='vizier'&&c.targets.length?`${F.names(s,c.targets)}是维齐尔。`:'';}
+    if(k==='perjurygenius'){const selected=F.identity(E.role(s,c.role1)),claimed=E.role(s,c.role2);text=c.option==='无事发生'?'本次无事发生。':selected==='widow'?'寡妇在场。':selected==='fearmonger'?'恐惧之灵选择了新的玩家。':selected==='leviathan'?`利维坦在场，现在是第${s.round}个白天。`:selected==='nightwatchman'&&c.secondary?`${F.names(s,[c.secondary])}是守夜人。`:selected==='kaidou'&&claimed?`怪盗获得了${claimed.name}的能力。`:'';}
     if(k==='occultist'){const alive=s.players.filter(x=>x.alive),actual=alive.filter(x=>x.team==='evil').length,falseInfo=s.occultistReduced||F.impaired(s,p),number=falseInfo?(actual+1)%(alive.length+1):actual;text=`当前存活玩家中，邪恶阵营有${number}人。`;}
     if(text&&(!c.manualResult||!c.result)){c.result=text;c.autoResult=text;}
   }
@@ -90,7 +102,7 @@
     if(!out?.startsWith('christmas-'))return false;
     if(out==='christmas-kazali'){const setup=s.kazaliSetup;if(!setup||setup.resolved)throw Error('卡扎力初始选爪牙已经完成。');if(!t||t.id===p.id||setup.selected.includes(t.id)||r?.team!=='minion'||!E.inScript(s,r)||setup.roles.includes(F.identity(r)))throw Error('请选择不同的玩家与本剧本爪牙角色。');E.assign(s,t.id,r.id,'卡扎力首夜指定邪恶爪牙');t.initialEvil=true;setup.selected.push(t.id);setup.roles.push(F.identity(r));if(setup.selected.length===setup.count){setup.resolved=true;s.occultistReduced=s.players.filter(x=>kind(s,x)==='outsider').length<(E.counts[s.players.length]?.[1]||0);}else{c.repeat=true;}}
     if(out==='christmas-kaidou'&&c.option==='选择角色'){if(!r||!E.inScript(s,r))throw Error('请选择本剧本角色。');if(F.identity(r)==='leviathan'&&s.round>5)throw Error('第五个白天之后不能获得利维坦能力。');p.shownRole='';p.kaidouAbility='';F.clear(s,p.id);c.gained=!s.players.some(x=>F.rid(s,x)===F.identity(r)||x.demonRole&&F.identity(E.role(s,x.demonRole))===F.identity(r));if(c.gained){p.kaidouAbility=r.id;p.used=false;announce(s,`怪盗获得了${r.name}的能力。`);if(F.identity(r)==='goon')p.initialEvil=true;}}
-    if(out==='christmas-perjury'){const selected=F.identity(r),privateRoles=['widow','nightwatchman','cerenovus'],publicRoles=['fearmonger','leviathan','vizier'];if(c.option==='私下假信息'&&(!t||!privateRoles.includes(selected)))throw Error('私下假信息请选择寡妇、守夜人或洗脑师，并选择受骗玩家；其他角色可选择无事发生。');if(c.option==='私下假信息'&&selected==='cerenovus'&&!E.role(s,c.role2))throw Error('请选择虚假疯狂指令要求的善良角色。');if(c.option==='公开假公告'){if(!publicRoles.includes(selected)||!c.result.trim())throw Error('公开假公告只能模拟恐惧之灵、利维坦或维齐尔的公开信息。');announce(s,c.result);}}
+    if(out==='christmas-perjury'&&c.option!=='无事发生'){const selected=F.identity(r);if(!perjuryRoles.includes(selected))throw Error('所选角色不在伪证天才的候选范围内。');if(perjuryPrivate(selected)){if(!t||c.targets.length!==1||selected==='widow'&&t.team!=='good')throw Error('请选择一名合法受骗玩家；寡妇通知必须选择善良玩家。');if(selected==='nightwatchman'&&(!E.player(s,c.secondary)||c.secondary===t.id))throw Error('请选择受骗者以外的一名假守夜人。');F.mark(s,t.id,'伪证天才 · 被告知：'+c.result,p.id,'info','manual','perjury-info-'+s.round);}else{if(selected==='kaidou'&&(!E.role(s,c.role2)||!E.inScript(s,E.role(s,c.role2))))throw Error('请选择本剧本中假称怪盗获得的能力。');if(!c.result.trim())throw Error('请先核对公开公告。');announce(s,c.result);}}
     if(out==='christmas-fearmonger'){if(!t)throw Error('请选择恐惧目标。');if(p.fearTarget!==t.id)announce(s,'恐惧之灵选择了新的玩家。');p.fearTarget=t.id;}
     if(out==='christmas-nightwatchman'||out==='christmas-assassin'){if(c.option==='使用'){if(p.used)throw Error('每局一次能力已经使用。');if(!t||c.targets.length!==1)throw Error('使用能力必须选择一名玩家。');p.used=true;if(out==='christmas-assassin'){if(s.round===1)throw Error('刺客首夜不能使用。');kill(s,p,c,t,true);}}}
     if(out==='christmas-lycanthrope'){if(!t)throw Error('请选择目标。');if(c.lycanResolved)return true;if(t.team==='good'&&!t.statuses.some(x=>x.slot==='lycan-evil'&&!x.suspended)){if(c.outcome==='存活')return true;kill(s,p,c,t);if(!t.alive)s.lycanBlockRound=s.round;}}
@@ -134,5 +146,5 @@
   function failedJudge(s,p,c,st,failed){if(failed&&['christmas-assassin','christmas-nightwatchman'].includes(st.outcome)&&c.option==='使用'){if(p.used)throw Error('每局一次能力已经使用。');if(c.targets.length!==1)throw Error('使用能力必须选择一名玩家。');p.used=true;}}
   const baseValidate=E.validate;E.validate=function(input){const s=E.copy(input),h=s.hostageSetup,p=h&&E.player(s,h.target);if(h?.resolved&&h.originalRole&&p&&F.rid(s,p)==='hostage'){p.role=h.originalRole;p.demonRole=h.role;}return baseValidate(s);};
   E.characterType=kind;E.isDemon=demon;
-  root.ClockChristmas={definition,beforeConfirm,goonChoice,goonText,goonNotice,afterTargets,refreshInfo,judge:judgeEffect,oldBalloon,tea,kind,demon,board,blocked,failedJudge};
+  root.ClockChristmas={perjuryRoles,perjuryPrivate,perjuryNext,definition,beforeConfirm,goonChoice,goonText,goonNotice,afterTargets,refreshInfo,judge:judgeEffect,oldBalloon,tea,kind,demon,board,blocked,failedJudge};
 })(typeof window!=='undefined'?window:globalThis);

@@ -72,9 +72,9 @@
   function get(s,id,roleOverride=''){
     s.actionSessions||={};const p=E.player(s,id);if(!p?.role)throw Error('先分配角色。');
     const prefix=`${s.id}:${E.label(s)}:${id}:`,active=Object.values(s.actionSessions).find(c=>c.key.startsWith(prefix)&&!c.done&&(!roleOverride||c.role===roleOverride)),key=sessionKey(s,roleOverride?{...p,role:roleOverride,shownRole:''}:p),stored=active||s.actionSessions[key];
-    if(stored){const c=E.copy(stored);if(c.stepVersion!==2){const plan=definition(s,{...p,role:c.role,shownRole:''});c.index=plan.legacySteps.slice(0,c.index).filter(t=>!(t.type==='ack'&&t.title.includes('闭眼'))).length;c.index=Math.min(c.index,plan.steps.length);c.stepVersion=2;}return refreshInfo(s,c);}
+    if(stored){const c=E.copy(stored);if(F.identity(E.role(s,c.role))==='perjurygenius'&&c.perjuryFlowVersion!==1){c.perjuryFlowVersion=1;if(!c.done){c.index=1;c.checkpoints=[];c.targets=[];c.secondary='';c.role2='';c.option='';c.result='';c.manualResult=false;}else c.index=9;}if(c.stepVersion!==2){const plan=definition(s,{...p,role:c.role,shownRole:''});c.index=plan.legacySteps.slice(0,c.index).filter(t=>!(t.type==='ack'&&t.title.includes('闭眼'))).length;c.index=Math.min(c.index,plan.steps.length);c.stepVersion=2;}return refreshInfo(s,c);}
     const saved=s.preparations?.[id],seed=saved?.roleId===p.role&&(!saved.abilityRole||saved.abilityRole===(p.shownRole||p.role))&&(!saved.aiCue||saved.phase===E.label(s))&&!saved.done?saved:null;
-    const c={key,actor:id,role:roleOverride||p.shownRole||p.role,index:0,targets:seed?.targets||[],secondary:seed?.secondary||'',role1:seed?.role||'',role2:'',result:seed?.result||'',autoResult:seed?.auto?seed.result:'',zero:seed?.mode==='zero',option:'',reason:'',override:seed?.override||false,checkpoints:[],done:false,stepVersion:2};
+    const c={key,actor:id,role:roleOverride||p.shownRole||p.role,index:0,targets:seed?.targets||[],secondary:seed?.secondary||'',role1:seed?.role||'',role2:'',result:seed?.result||'',autoResult:seed?.auto?seed.result:'',zero:seed?.mode==='zero',option:'',reason:'',override:seed?.override||false,checkpoints:[],done:false,stepVersion:2,perjuryFlowVersion:1};
     if(roleKey(s,{...p,role:c.role,shownRole:''})==='gossip'){c.result='';c.autoResult='';c.manualResult=false;c.targets=[];c.override=false;root.ClockGossip?.seed(s,c);}
     return refreshInfo(s,c);
   }
@@ -146,7 +146,7 @@
     }
     if(st.type==='knower'&&!c.targets.includes(id)&&!failed){const q=E.player(s,c.secondary);if(!q||q.team!=='good')throw Error('请选择一名善良知情者。');F.clear(s,id,'widow-knower');token(s,q.id,'得知寡妇在场',id,'info','permanent','widow-knower');}
     if(st.type==='secondary'){
-      const pool=st.pool==='self-target'?[id,...c.targets]:st.pool==='targets'?c.targets:st.pool==='role'?s.players.filter(x=>F.key(x.role)===F.key(c.role1)).map(x=>x.id):st.pool==='nearest-town'?nearest(s,c.targets[0]):s.players.filter(x=>E.role(s,x.role)?.team==='minion').map(x=>x.id);
+      const pool=st.pool==='perjury-watchman'?s.players.filter(x=>!c.targets.includes(x.id)).map(x=>x.id):st.pool==='self-target'?[id,...c.targets]:st.pool==='targets'?c.targets:st.pool==='role'?s.players.filter(x=>F.key(x.role)===F.key(c.role1)).map(x=>x.id):st.pool==='nearest-town'?nearest(s,c.targets[0]):s.players.filter(x=>E.role(s,x.role)?.team==='minion').map(x=>x.id);
       if((!st.optional||c.secondary)&&!pool.includes(c.secondary))throw Error('请在本步骤允许的玩家中选择。');
       if(st.effect&&!failed){const target=c.secondary||pool[0];if(target){F.clear(s,id,st.effect);token(s,target,st.effect==='courtier'?'侍臣 · 醉酒':st.effect==='sailor-drunk'?'水手 · 醉酒':'旅店老板 · 醉酒',id,'drunk',st.effect==='courtier'?'three-nights':'next-night',st.effect);if(st.effect==='courtier'){if(p.used)throw Error('侍臣能力已使用。');p.used=true;}}else if(st.effect==='courtier'){if(p.used)throw Error('侍臣能力已使用。');p.used=true;}}
     }
@@ -160,6 +160,7 @@
     E.log(s,`${p.name} · ${plan.name}：${st.title}${failed?'（能力失效，仅模拟）':''}`,'分步行动',F.names(s,c.targets)+(c.secondary?'；联动：'+F.names(s,[c.secondary]):'')+'\n'+(c.result||c.reason||''));
     c.index++;if(c.skipGoonAction&&st.type==='targets')c.index=plan.steps.length-1;if(c.repeat){c.index=1;c.targets=[];c.role1='';c.repeat=false;}if(k==='widow'&&st.type==='targets'&&c.targets.includes(id)){F.clear(s,id,'widow-knower');c.secondary='';c.result='寡妇选择自己中毒，不给善良玩家知情信息。';c.index=plan.steps.length-1;}c.done=c.index>=plan.steps.length;
     if(c.done){const item=E.night(s).find(x=>x.pid===id&&F.key(x.role)===F.key(c.role));if(item&&!s.completed.includes(item.key))E.complete(s,item.key,c.targets,c.result+(failed?'（能力失效，仅模拟）':''));else if(s.phase==='night'){const oldKey=id+':'+c.role;if(!s.completed.includes(oldKey)){s.completed.push(oldKey);s.nightRecords.push({phase:E.label(s),key:oldKey,pid:id,targets:c.targets,result:c.result,skipped:false});}}s.roleActions||=[];s.roleActions.push({source:id,role:k,kind:'flow',phase:E.label(s),targets:c.targets,result:c.result,blocked:failed});}
+    if(k==='perjurygenius'){c.index=root.ClockChristmas.perjuryNext(s,c);c.done=c.index>=plan.steps.length;c.perjuryFlowVersion=1;}
     save(s,c);F.sync(s);compactBefore(before,s);return c;
   }
   function judgeEffect(s,p,k,c,st,failed){
