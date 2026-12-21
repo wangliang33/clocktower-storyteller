@@ -16,9 +16,9 @@
   function state(s,c){const v=c.gossipReview;if(!v||v.statement!==c.result||v.day!==day(s))return {verdict:'unknown',reason:'尚未核对这条声明，请点击 AI 判断；无法判断时需说书人复核。'};if(v.facts!==stamp(s))return {verdict:'unknown',reason:'对局事实已变化，旧 AI 判断仅供参考。请重新判断，或记录说书人复核依据。'};return v;}
   function view(s,p,c){
     if(c.option==='未声明')return `<div class="callout" role="status">第 ${day(s)} 天未发表声明，不触发造谣者死亡。</div>`;
-    const b=root.ClockBridge,e=b.esc,v=state(s,c),blocked=c.gossipBlockedAtDeclaration||root.ClockEffects.impaired(s,p)||root.ClockEffects.disabled(s,p)||root.ClockEffects.simulated(s,p)||!p.alive&&!p.retained;
+    const b=root.ClockBridge,e=b.esc,v=state(s,c),blocked=root.ClockEffects.impaired(s,p)||root.ClockEffects.disabled(s,p)||root.ClockEffects.simulated(s,p)||!p.alive&&!p.retained;
     const title=v.verdict==='true'?'AI 判断：陈述为真':v.verdict==='false'?'AI 判断：陈述为假':'AI 无法确认 · 请说书人复核，防止 DQ';
-    const hint=v.verdict==='true'?blocked?'声明时或当前造谣者能力无效，不能仅凭真陈述判死；请核对声明与结算时状态。':'若声明时与当晚造谣者能力均有效，应判一名玩家死亡。由说书人选择目标并确认。':v.verdict==='false'?'此陈述不触发造谣者死亡；其他死亡来源另行处理。':'不要直接按真或假结算。核对声明当时事实；手动裁定须勾选已核对并填写依据。';
+    const hint=v.verdict==='true'?blocked?'当前造谣者能力无效；请按当晚结算时的醉毒与存活状态核对死亡。':'若当晚结算时造谣者健康且能力有效，应判一名玩家死亡；白天声明时醉毒不阻止健康恢复后的触发。由说书人选择目标并确认。':v.verdict==='false'?'此陈述不触发造谣者死亡；其他死亡来源另行处理。':'不要直接按真或假结算。核对声明当时事实；手动裁定须勾选已核对并填写依据。';
     return `<section class="gossip-review ${v.verdict==='unknown'?'gossip-unknown':''}" role="${v.verdict==='unknown'?'alert':'status'}"><strong>${e(title)}</strong><p>${e(v.reason)}</p><p>${e(hint)}</p>${v.evidence?.length?`<p>证据：${v.evidence.map(e).join('、')}</p>`:''}</section><div class="row wrap"><button type="button" data-action="flow-gossip-review">AI 判断声明真假</button></div><p class="tiny muted">第 ${day(s)||'—'} 天的公开声明 · AI 仅辅助核对，最终由说书人裁定。${s.phase==='day'?'白天只记录，死亡在当晚结算。':''}</p>`;
   }
   async function review(s,p,c){

@@ -6,5 +6,6 @@
 .gossip-review{padding:12px 14px;margin:12px 0;border:1px solid var(--line);border-radius:10px;color:var(--ink);background:var(--surface);font-size:13px;line-height:1.7}.gossip-review p{margin:6px 0;white-space:pre-wrap}.gossip-review.gossip-unknown{background:#fff0ed;border-color:#bb5145;color:#8b3029}:root[data-theme="night"] .gossip-review.gossip-unknown{background:#40272b;border-color:#d78074;color:#ffd2c9}
 .seat.acquired-ability .token{width:27px;height:27px}
 .flow-ability-summary{padding:12px 0;border-bottom:1px solid var(--line);font-size:12px;line-height:1.7}
+[data-tea-cover-field][hidden]{display:none}
 .flow-ability-summary p{margin:6px 0}
 .flow-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.flow-buttons button{min-width:0;min-height:40px}.flow-buttons .primary{grid-column:1/-1;grid-row:1;min-height:44px}.flow-progress li{font-size:12px}.flow-resolution{margin:14px 0;padding:12px;background:#e6eee5;color:#264f43;border-radius:8px;font-size:13px;line-height:1.8}.flow-resolution p{margin:6px 0 0;white-space:pre-wrap}.seat.flow-actor{border-color:#264f43}.flow-scope select{max-width:100%}@media(max-width:600px){.flow-action select,.flow-action textarea,.flow-action input:not([type=checkbox]){font-size:16px}.flow-targets button{min-height:44px;font-size:13px}}

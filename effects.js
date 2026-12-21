@@ -304,6 +304,7 @@
   }
   function needsFirst(s,p,r){
     if(!r?.firstNight||r.otherNight)return false;
+    if(p.hatterFirstRole===r.id&&p.hatterFirstRound===s.round)return true;
     const phase=E.label(s),roleKey=identity(r);
     return !(s.roleActions||[]).some(x=>x.source===p.id&&(identity(E.role(s,x.role))||x.role)===roleKey&&x.phase!==phase)&&!s.nightRecords.some(x=>x.pid===p.id&&identity(E.role(s,x.key?.split(':')[1]))===roleKey&&x.phase!==phase);
   }

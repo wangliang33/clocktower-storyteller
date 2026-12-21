@@ -146,9 +146,11 @@
     }
     if(st.type==='knower'&&!c.targets.includes(id)&&!failed){const q=E.player(s,c.secondary);if(!q||q.team!=='good')throw Error('请选择一名善良知情者。');F.clear(s,id,'widow-knower');token(s,q.id,'得知寡妇在场',id,'info','permanent','widow-knower');}
     if(st.type==='secondary'){
-      const pool=st.pool==='perjury-watchman'?s.players.filter(x=>!c.targets.includes(x.id)).map(x=>x.id):st.pool==='self-target'?[id,...c.targets]:st.pool==='targets'?c.targets:st.pool==='role'?s.players.filter(x=>F.key(x.role)===F.key(c.role1)).map(x=>x.id):st.pool==='nearest-town'?nearest(s,c.targets[0]):s.players.filter(x=>E.role(s,x.role)?.team==='minion').map(x=>x.id);
+      const pool=st.pool==='perjury-watchman'?s.players.filter(x=>!c.targets.includes(x.id)).map(x=>x.id):st.pool==='self-target'?[id,...c.targets]:st.pool==='targets'?c.targets:st.pool==='role'?s.players.filter(x=>F.key(x.role)===F.key(c.role1)||F.key(x.demonRole)===F.key(c.role1)).map(x=>x.id):st.pool==='nearest-town'?nearest(s,c.targets[0]):s.players.filter(x=>E.role(s,x.role)?.team==='minion').map(x=>x.id);
       if((!st.optional||c.secondary)&&!pool.includes(c.secondary))throw Error('请在本步骤允许的玩家中选择。');
-      if(st.effect&&!failed){const target=c.secondary||pool[0];if(target){F.clear(s,id,st.effect);token(s,target,st.effect==='courtier'?'侍臣 · 醉酒':st.effect==='sailor-drunk'?'水手 · 醉酒':'旅店老板 · 醉酒',id,'drunk',st.effect==='courtier'?'three-nights':'next-night',st.effect);if(st.effect==='courtier'){if(p.used)throw Error('侍臣能力已使用。');p.used=true;}}else if(st.effect==='courtier'){if(p.used)throw Error('侍臣能力已使用。');p.used=true;}}
+      if(st.effect==='courtier'){if(p.used)throw Error('侍臣能力已使用。');const targets=c.targets;c.targets=(c.secondary||pool[0])?[c.secondary||pool[0]]:[];root.ClockChristmas?.goonChoice(s,p,c,k);c.targets=targets;failed=blocked(s,p,k);}
+      if(st.effect&&!failed){const target=c.secondary||pool[0];if(target){F.clear(s,id,st.effect);token(s,target,st.effect==='courtier'?'侍臣 · 醉酒':st.effect==='sailor-drunk'?'水手 · 醉酒':'旅店老板 · 醉酒',id,'drunk',st.effect==='courtier'?'three-nights':'next-night',st.effect);}}
+      if(st.effect==='courtier')p.used=true;
     }
     if(st.type==='option'&&!st.options.includes(c.option))throw Error('请选择本步骤的结果。');
     if(['info','ability'].includes(st.type)&&!c.result.trim()&&!(k==='gossip'&&c.option==='未声明'))throw Error('请填写本次实际展示信息或能力。');
