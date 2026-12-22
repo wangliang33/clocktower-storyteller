@@ -195,7 +195,7 @@ a,.linkbutton,:root[data-theme="night"] :is(a,.linkbutton){color:var(--good)}
   .header{height:76px;min-height:76px}.header-actions .save-status{display:none}
   .leftbar{overflow:auto}.left-foot{padding-top:16px}
   .board-column{padding:22px 24px 14px}.board-heading{padding-bottom:4px}
-  .public .workspace{grid-template-columns:190px minmax(0,1fr)}
+  .public .workspace{grid-template-columns:minmax(0,1fr) 430px}
 }
 @media(min-width:1500px){.workspace{grid-template-columns:210px minmax(0,1fr) 390px}.board-column{padding:28px 36px 18px}.panel{padding:24px}.header-actions .save-status{display:inline}}
 @media(min-width:981px) and (max-width:1250px){
